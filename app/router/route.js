@@ -32,9 +32,17 @@ export default class Route {
 
         delete emptyParams._ // wildcard
         
-        params = {...emptyParams, ...params}
+        // (an undefined param throws like a missing one, so it gets the default too)
+        params = {...emptyParams, ...Object.fromEntries(Object.entries(params||{}).filter(([k, v])=>v !== undefined))}
 
-        return this.patt.stringify(params)
+        try{
+            return this.patt.stringify(params)
+        }catch(err){
+            // a wildcard without the optional param before it (ex: `book/:id(/:view(/*))` with `_` but no `view`) throws; leave off that optional part
+            if( params._ === undefined ) throw err
+            let {_, ...rest} = params
+            return this.patt.stringify(rest)
+        }
     }
 
     get currentPath(){

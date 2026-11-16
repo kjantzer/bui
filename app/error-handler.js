@@ -87,7 +87,13 @@ const GlobalErrorHandler = (evt)=>{
     if( !msg ) return
 
     // NOTE: as of Jan 2024, seems to be a chrome bug
-    if( msg == 'setPhotoOptions failed' ) return 
+    if( msg == 'setPhotoOptions failed' ) return
+
+    // a request that was aborted on purpose (ex: a search replaced by a newer one; see `signal` in helpers/backbone/jquery-shim)
+    if( error.name == 'AbortError' ){
+        evt.preventDefault()
+        return
+    }
 
     let notif = {
         nid: 'js-error', // lets only show one at a time

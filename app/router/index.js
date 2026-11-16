@@ -73,6 +73,9 @@ export class Router {
             if( !this.states.current.path && opts.currentState ){
                 this.states.current.update(opts.currentState)
             }
+
+            // navigations from before it started (see `goTo`)
+            this._pending?.splice(0).forEach(fn=>fn())
         })
     }
 
@@ -101,6 +104,13 @@ export class Router {
 
     // pushes new path/state and triggers route change
     goTo(path, props){
+
+        // not started yet (ex: a click while the app shell is still starting, see shell/view.js); go once it has
+        if( !this.states ){
+            (this._pending = this._pending || []).push(()=>this.goTo(path, props))
+            return
+        }
+
         let [newState, oldStates] = this.push(path, props)
         return this._changeRoute(oldStates, newState)
     }

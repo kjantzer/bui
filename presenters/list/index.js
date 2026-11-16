@@ -864,7 +864,7 @@ customElements.define('b-list', class extends LitElement {
         if( e?.currentTarget && this.willTakeAction('refresh-btn').notAllowed )
             return
 
-        this.spinner.show = true
+        if( this.spinner ) this.spinner.show = true
         try{
             this.selection.end()
             this.dataSource.reset()
@@ -872,7 +872,7 @@ customElements.define('b-list', class extends LitElement {
             this.list.reset()
             this.toolbar.count = await this.dataSource.length()
         }catch(err){}
-        this.spinner.show = false
+        if( this.spinner ) this.spinner.show = false
     }
 
     async reload(){
@@ -898,13 +898,13 @@ customElements.define('b-list', class extends LitElement {
         }catch(err){
             throw new UIError(err.message||err.name)
         }finally{
-            this.spinner.show = false
+            if( this.spinner ) this.spinner.show = false
         }
     }
 
     async onFilterTermChange(){
 
-        if( this.spinner.show ) return
+        if( this.spinner?.show ) return
 
         // TODO: probably need an opt in feature
         if( this.listOptions && this.listOptions.fetch == 'more' ){
@@ -918,7 +918,7 @@ customElements.define('b-list', class extends LitElement {
     async onFilterChange(changes){
         
         if( this.filters.needsDatabaseFetch(changes) ){
-            this.spinner.show = true
+            if( this.spinner ) this.spinner.show = true
             this.dataSource.reset()
         }
 
@@ -931,7 +931,7 @@ customElements.define('b-list', class extends LitElement {
     async onSortChange(sorts){
 
         if( this.sorts.sortOnDB === true ){
-            this.spinner.show = true
+            if( this.spinner ) this.spinner.show = true
             this.dataSource.reset()
         }else{
             this.dataSource.sort()

@@ -241,8 +241,14 @@ const xhrError = function(xhr, resp){
             return err
         }
 
-        err.name = opts.errorThrown && opts.errorThrown.error ? opts.errorThrown.error : opts.errorThrown
-        err.message = opts.errorThrown && opts.errorThrown.error ? opts.errorThrown.error : opts.errorThrown
+        let msg = opts.errorThrown && opts.errorThrown.error ? opts.errorThrown.error : opts.errorThrown
+
+        // (an `error` that's an object, ex: {message}, would show as "[object Object]")
+        if( msg && typeof msg == 'object' )
+            msg = msg.message || msg.error || JSON.stringify(msg)
+
+        err.name = msg
+        err.message = msg
         err.type = opts.errorThrown?.type
         err.trace = opts.errorThrown?.trace
         return err
