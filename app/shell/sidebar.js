@@ -30,7 +30,8 @@
     the layout is the same in both modes (labels are clipped by the width) so collapsing animates smoothly
 
     Toggle by clicking the brand (logo), `cmd/ctrl + \`, or `window.dispatchEvent(new Event('b-app-sidebar:toggle'))`
-    `hover-expand`: a rail opens over the content while the mouse is over it (and closes when it leaves)
+    `hover-expand`: a rail opens over the content while the mouse is over it (and closes when it leaves);
+    not along its inner edge (HOVER_EDGE), so reaching for something beside it (ex: a close btn) doesn't open it
     As a drawer, swipe in from the left edge of the screen to open it and swipe it to the left to close it
 
     Styling vars: --b-app-sidebar-width, --b-app-sidebar-rail-width, --b-app-sidebar-bgd,
@@ -44,6 +45,7 @@ const NARROW = 700
 const WIDE = 1200
 const EDGE = 24 // px from the left edge of the screen where a swipe opens the drawer
 const HOVER_OPEN_DELAY = 150 // ms (so passing over it on the way to the content doesn't open it)
+const HOVER_EDGE = 1 // em at the rail's inner edge that don't open it (ex: reaching for a close btn beside it)
 const HOVER_CLOSE_DELAY = 150
 const HOVER_OPEN_DURATION = 90 // ms (faster than toggling; see .panel transition)
 const HOVER_CLOSE_DURATION = 220 // (same as toggling)
@@ -245,6 +247,7 @@ customElements.define('b-app-sidebar', class extends LitElement{
         this.onTouchEnd = this.onTouchEnd.bind(this)
         this.onPointerEnter = this.onPointerEnter.bind(this)
         this.onPointerLeave = this.onPointerLeave.bind(this)
+        this.onPointerMove = this.onPointerMove.bind(this)
         this.onDragStart = this.onDragStart.bind(this)
         this.onDragEnd = this.onDragEnd.bind(this)
 
@@ -315,7 +318,10 @@ customElements.define('b-app-sidebar', class extends LitElement{
         if( this._dragSettling ) return
         clearTimeout(this._hoverTimer)
         if( this.open ) return
+        if( this.inHoverEdge(e) ) return // (see onPointerMove)
+        this._hoverPending = true
         this._hoverTimer = setTimeout(()=>{
+            this._hoverPending = false
             clearTimeout(this._hoverClosed) // (back before it finished closing)
             this._hoverClosing = false
             this.open = true
@@ -323,11 +329,29 @@ customElements.define('b-app-sidebar', class extends LitElement{
         }, HOVER_OPEN_DELAY)
     }
 
+    // the rail's inner edge doesn't open it: waits until the mouse is past it (and stops waiting if it goes back)
+    onPointerMove(e){
+        if( !this.hoverExpand || e.pointerType != 'mouse' || this.mode != 'rail' || this.open ) return
+        if( this.inHoverEdge(e) ){
+            clearTimeout(this._hoverTimer)
+            this._hoverPending = false
+        }else if( !this._hoverPending )
+            this.onPointerEnter(e)
+    }
+
+    inHoverEdge(e){
+        let panel = e.currentTarget
+        if( !panel?.getBoundingClientRect ) return false
+        let edge = HOVER_EDGE * parseFloat(getComputedStyle(panel).fontSize)
+        return panel.getBoundingClientRect().right - e.clientX < edge
+    }
+
     // the mouse left: animate closed (it stays `hover-open` until the animation ends)
     // (waits while a popover is open, ex: an item's menu; coming back cancels it)
     onPointerLeave(e){
         if( this._dragging || this._dragSettling ) return
         clearTimeout(this._hoverTimer)
+        this._hoverPending = false
         if( !this.hoverOpen || !this.open ) return
         this._hoverTimer = setTimeout(()=>{
             if( hasOpenPopovers() ) return this.onPointerLeave(e)
@@ -508,7 +532,7 @@ customElements.define('b-app-sidebar', class extends LitElement{
     render(){return html`
         <div class="scrim" @click=${this.close}></div>
         <div class="panel" part="panel" @pointerenter=${this.onPointerEnter} @pointerleave=${this.onPointerLeave}
-            @dragstart=${this.onDragStart} @dragend=${this.onDragEnd}>
+            @pointermove=${this.onPointerMove} @dragstart=${this.onDragStart} @dragend=${this.onDragEnd}>
             <div class="top" part="top">
                 <slot name="brand" @click=${this.toggle}></slot>
             </div>
