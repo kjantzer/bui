@@ -31,7 +31,8 @@
 
     Toggle by clicking the brand (logo), `cmd/ctrl + \`, or `window.dispatchEvent(new Event('b-app-sidebar:toggle'))`
     `hover-expand`: a rail opens over the content while the mouse is over it (and closes when it leaves);
-    not along its inner edge (HOVER_EDGE), so reaching for something beside it (ex: a close btn) doesn't open it
+    not along its inner edge (HOVER_EDGE), so reaching for something beside it (ex: a close btn) doesn't open it;
+    `hover-delay`: ms the mouse is over it before it opens (default 150)
     As a drawer, swipe in from the left edge of the screen to open it and swipe it to the left to close it
 
     Styling vars: --b-app-sidebar-width, --b-app-sidebar-rail-width, --b-app-sidebar-bgd,
@@ -58,6 +59,7 @@ customElements.define('b-app-sidebar', class extends LitElement{
         mode: {type: String, reflect: true},
         open: {type: Boolean, reflect: true},
         hoverExpand: {type: Boolean, attribute: 'hover-expand'},
+        hoverDelay: {type: Number, attribute: 'hover-delay'}, // ms before hovering opens it (default HOVER_OPEN_DELAY)
         // opened by hovering (no scrim, so the content can still be used and leaving closes it)
         hoverOpen: {type: Boolean, reflect: true, attribute: 'hover-open'}
     }
@@ -326,7 +328,7 @@ customElements.define('b-app-sidebar', class extends LitElement{
             this._hoverClosing = false
             this.open = true
             this.hoverOpen = true
-        }, HOVER_OPEN_DELAY)
+        }, this.hoverDelay ?? HOVER_OPEN_DELAY)
     }
 
     // the rail's inner edge doesn't open it: waits until the mouse is past it (and stops waiting if it goes back)
