@@ -1,7 +1,18 @@
 /*
     # Audio
 
-    A simple styled audio bar with controls
+    A simple styled audio bar: a round play/pause btn, elapsed time, a thin seek bar, and the time remaining
+    (hover it for keyboard shortcuts: space, esc, ← →, f/l/e for first/last/end clips)
+
+    ```html
+    <b-audio src="//media.w3.org/2010/07/bunny/04-Death_Becomes_Fur.mp4"></b-audio>
+    ```
+
+    - slots `before`/`after`: full width rows above/below the controls (ex: a title or waveform)
+    - status: loading (the bar pulses), loaded, error (a message in place of the bar)
+
+    Styling vars: --b-audio-bgd (soft card; `none` when inside a bar), --b-audio-padding,
+    --b-audio-progress, --b-audio-progress-bgd, --b-audio-progress-height, --b-audio-btn-size
 */
 import { LitElement, html, css } from 'lit'
 import './btn'
@@ -49,106 +60,148 @@ customElements.define('b-audio', class extends LitElement {
         :host {
             display: block;
             position:relative;
-            /* padding: 1em; */
-            border: solid 1px rgba(0,0,0,.1);
-            background: var(--theme-bgd, #fff);
             border-radius: var(--radius);
-            --radius: 4px;
+            background: var(--b-audio-bgd, var(--theme-bgd-accent2, #f5f5f5));
+            --radius: 12px;
 
-            --b-audio-progress: var(--theme-text, #333);
-            --b-audio-progress-bgd: var(--theme-bgd-accent, #bbb);
+            --b-audio-progress: var(--theme, #333);
+            --b-audio-progress-bgd: rgba(var(--theme-text-rgb, 0,0,0), .12);
+            --b-audio-progress-height: 4px;
         }
 
         main {
             display: grid;
-            grid-template-columns: 2em minmax(45px, auto) 1fr minmax(45px, auto);
+            grid-template-columns: auto auto minmax(60px, 1fr) auto;
             align-items: center;
-            justify-content: space-between;
-            gap: .25em;
-            padding-right: .5em;
+            column-gap: .75em;
+            padding: var(--b-audio-padding, .5em .9em .5em .5em);
+        }
+
+        /* round play/pause */
+        .play {
+            --radius: 50%;
+            --padding: 0;
+            width: 2.25em;
+            height: 2.25em;
+            font-size: var(--b-audio-btn-size, 1em);
         }
 
         .time {
-            font-weight: bold;
+            min-width: 4ch;
+            font-size: .8em;
+            font-variant-numeric: tabular-nums;
+            color: var(--theme-text-accent, #888);
+            white-space: nowrap;
         }
 
         .time.elapsed {
             text-align: right;
         }
 
-        .btn-play {
-            cursor: pointer;
-            height: 1.5em;
-            width: 1.5em;
-            padding: .25em;
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            flex-shrink: 0;
-            border-radius: 20px;
-            /* margin-right: .5em; */
-            background: var(--theme-bgd-accent, #eee);
-            /* color: #fff; */
-            /* border: solid 2px; */
-            transition: color .15s ease-in-out, border-color .15s ease-in-out;
-        }
-
-        /*:host([status="error"]) {
-            background: var(--red-50) !important;
-        }*/
-
-        :host([status="error"]) .btn-play {
-            color: var(--red);
-            background: var(--red-100);
-        }
-
-
-        .btn-play:hover {
-            color: var(--theme);
-        }
-
+        /* a thin bar (thicker on hover); the thumb shows on hover/drag; --progress set by setProgress */
         [part="progress"] {
             -webkit-appearance: none;
-            min-width: 100px;
-            height: 10px;
-            border-radius: var(--b-audio-progress-radius, 1em);
-            background: var(--theme-text, var(--black));
-            outline: none;
+            appearance: none;
+            width: 100%;
+            min-width: 60px;
+            height: 16px; /* (hit area) */
+            margin: 0;
             padding: 0;
-            margin: 0 .5em;
             border: none;
-            box-shadow: none;
+            outline: none;
+            background: none;
+            cursor: pointer;
+            --track: linear-gradient(to right, var(--b-audio-progress) var(--progress, 0%), var(--b-audio-progress-bgd) var(--progress, 0%));
+        }
+
+        [part="progress"]:disabled {
+            cursor: default;
         }
 
         [part="progress"]::-webkit-slider-runnable-track {
-            border: none;
-            height: 100%;
+            height: var(--b-audio-progress-height);
+            border-radius: 1em;
+            background: var(--track);
+            transition: height 120ms;
+        }
+
+        [part="progress"]::-moz-range-track {
+            height: var(--b-audio-progress-height);
+            border-radius: 1em;
+            background: var(--track);
         }
 
         [part="progress"]::-webkit-slider-thumb {
-            display: none;
             -webkit-appearance: none;
             appearance: none;
-            width: var(--b-audio-progress-thumb-size, 18px);
-            height: var(--b-audio-progress-thumb-size, 18px);
+            width: 12px;
+            height: 12px;
+            margin-top: calc((var(--b-audio-progress-height) - 12px) / 2);
             border-radius: 50%;
-            border: solid 2px var(--theme-bgd, #fff);
-            background: var(--theme-text, var(--black));
-            cursor: pointer;
-            box-shadow: none;
-            margin-top: -4px;
+            border: none;
+            background: var(--b-audio-progress);
+            box-shadow: 0 0 0 3px var(--theme-bgd, #fff);
+            opacity: 0;
+            transition: opacity 120ms;
         }
 
-        [part="progress"]::-webkit-slider-thumb:hover {
-            background: var(--theme);
+        [part="progress"]::-moz-range-thumb {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: none;
+            background: var(--b-audio-progress);
+            opacity: 0;
         }
 
-        [part="progress"]:active::-webkit-slider-thumb {
-            background: var(--theme);
+        main:hover [part="progress"]:not(:disabled),
+        [part="progress"]:focus-visible {
+            --b-audio-progress-height: 6px;
         }
 
-        [part="progress"]:hover::-webkit-slider-thumb {
-            display: block;
+        main:hover [part="progress"]:not(:disabled)::-webkit-slider-thumb,
+        [part="progress"]:active::-webkit-slider-thumb,
+        [part="progress"]:focus-visible::-webkit-slider-thumb {
+            opacity: 1;
+        }
+
+        main:hover [part="progress"]:not(:disabled)::-moz-range-thumb {
+            opacity: 1;
+        }
+
+        /* loading: the bar pulses */
+        :host([status="loading"]) [part="progress"] {
+            animation: b-audio-loading 1.2s ease-in-out infinite;
+        }
+
+        @keyframes b-audio-loading {
+            50% { opacity: .4; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            :host([status="loading"]) [part="progress"] { animation: none; }
+        }
+
+        /* couldn't load: a message in place of the bar and times */
+        .error {
+            display: none;
+            grid-column: 2 / -1;
+            align-items: center;
+            gap: .4em;
+            font-size: .9em;
+            color: var(--red, red);
+        }
+
+        :host([status="error"]) .error { display: flex; }
+
+        :host([status="error"]) .time,
+        :host([status="error"]) [part="progress"] {
+            display: none;
+        }
+
+        :host([status="error"]) .play {
+            --color: var(--theme-bgd-accent, #ddd);
+            --textColor: var(--theme-text-accent, #888);
         }
 
         .settings {
@@ -182,17 +235,20 @@ customElements.define('b-audio', class extends LitElement {
 
             ${this.audio}
 
-            <b-btn color="theme-gradient" pill icon=${this.playing?'pause':'play_arrow'} @click=${this.playPause}></b-btn>
-            
-            <span part="time-elapsed" class="elapsed time">00:00</span>
-            
-            <input part="progress" type="range" value="0" disabled
+            <b-btn class="play" color="theme" icon=${this.playing?'pause':'play_arrow'}
+                title=${this.playing ? 'Pause (space)' : 'Play (space)'} @click=${this.playPause}></b-btn>
+
+            <span part="time-elapsed" class="elapsed time">0:00</span>
+
+            <input part="progress" type="range" value="0" step="any" disabled
+                aria-label="Seek"
                 @input=${this.progressSliderChanging}
                 @change=${this.progressSliderChangingDone}
                 class="progress"/>
 
-            <span part="time-remaining" class="remaining time">00:00</span>
-            <!-- <b-btn clear icon="dot-3" class="settings" @click=${this.viewSettings}></b-btn> -->
+            <span part="time-remaining" class="remaining time">0:00</span>
+
+            <span class="error"><b-icon name="warning"></b-icon> Couldn’t load this audio</span>
 
             <slot name="after"></slot>
         </main>
@@ -349,15 +405,14 @@ customElements.define('b-audio', class extends LitElement {
 */
     setProgress(){
 
-        var percent = this.progress.value / this.audio.duration * 100;
-        var time = this.progress.value
-        var color = 'var(--b-audio-progress, #333)'
-        var color2 = 'var(--b-audio-progress-bgd, #bbb)'
-        
-        this.progress.style.background = `linear-gradient(to right, ${color} ${percent}%, ${color2} ${percent}%)`
+        let duration = this.audio.duration
+        let time = Number(this.progress.value) || 0
+        let percent = duration > 0 && duration != Infinity ? time / duration * 100 : 0
+
+        this.progress.style.setProperty('--progress', percent+'%')
 
         this.elapsed.innerHTML = formatTime(time)
-        this.remaining.innerHTML = this.audio.duration == Infinity ? '' : formatTime(this.audio.duration - time)
+        this.remaining.innerHTML = duration == Infinity || isNaN(duration) ? '' : '−'+formatTime(duration - time)
     }
 
     progressSliderChanging(){
