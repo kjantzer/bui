@@ -325,7 +325,7 @@ customElements.define('demo-elements', class extends LitElement{
             <section title="Avatar">
                 <h1>Avatar</h1>
 
-                <b-label divider>Initials</b-label><br>
+                <b-text-divider sm bold ucase muted>Initials</b-text-divider><br>
                 <b-avatar initials="AB" size="40"></b-avatar>
                 <b-avatar initials="GT" size="40"></b-avatar>
                 <b-avatar initials="ND" size="40"></b-avatar>
@@ -334,11 +334,11 @@ customElements.define('demo-elements', class extends LitElement{
                 <b-avatar initials="JD" size="40"></b-avatar>
 
                 <br><br>
-                <b-label divider>Custom Color</b-label><br>
+                <b-text-divider sm bold ucase muted>Custom Color</b-text-divider><br>
                 <b-avatar initials="KJ" bgd="#E91E63" size="40"></b-avatar>
 
                 <br><br>
-                <b-label divider>Gravatar and Img url</b-label><br>
+                <b-text-divider sm bold ucase muted>Gravatar and Img url</b-text-divider><br>
                 <b-avatar gravatar="6bd69795f929a40746cdf026a03b703e" size="40"></b-avatar>
                 <b-avatar url="https://i.imgur.com/6QKG2AG.png" size="40" shadow></b-avatar>
 

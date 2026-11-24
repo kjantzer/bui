@@ -11,7 +11,7 @@ export default html`
     <b-grid cols=2 cols-mobile=1>
     
     <div colspan>
-        <b-label divider>Default</b-label><br>
+        <b-text-divider sm bold ucase muted>Default</b-text-divider><br>
         <b-btn>Default</b-btn>
         <b-btn color="theme">Theme</b-btn>
         <b-btn color="orange">Orange</b-btn>
@@ -37,7 +37,7 @@ export default html`
     
     
     <div>
-        <br><b-label divider>Outline</b-label><br>
+        <br><b-text-divider sm bold ucase muted>Outline</b-text-divider><br>
         <b-btn outline>Default</b-btn>
         <b-btn outline color="theme">Theme</b-btn>
         <b-btn outline color="orange">Orange</b-btn>
@@ -47,7 +47,7 @@ export default html`
 
     
     <div>
-        <br><b-label divider>Pill</b-label><br>
+        <br><b-text-divider sm bold ucase muted>Pill</b-text-divider><br>
         <b-btn pill>Default</b-btn>
         <b-btn pill color="theme">Theme</b-btn>
         <b-btn pill color="orange">Orange</b-btn>
@@ -57,7 +57,7 @@ export default html`
 
     
     <div>
-        <br><br><b-label divider>Text style</b-label><br>
+        <br><br><b-text-divider sm bold ucase muted>Text style</b-text-divider><br>
         <b-btn text>Default</b-btn>
         <b-btn text color="theme">Theme</b-btn>
         <b-btn text color="orange">Orange</b-btn>
@@ -72,7 +72,7 @@ export default html`
 
     
     <div>
-        <br><br><b-label divider>Stacked style</b-label><br>
+        <br><br><b-text-divider sm bold ucase muted>Stacked style</b-text-divider><br>
         <b-btn text stacked icon="cog"><span>Settings</span></b-btn>
         <b-btn text stacked icon="person"><span>Account</span></b-btn>
         <b-btn text stacked icon="download"><span>Download</span></b-btn>
@@ -81,14 +81,14 @@ export default html`
 
     
     <div>
-        <br><br><b-label divider>Floating Action Button</b-label><br>
+        <br><br><b-text-divider sm bold ucase muted>Floating Action Button</b-text-divider><br>
         <b-btn fab color="theme" icon="plus" style="position:relative;right:0;bottom:0"></b-btn>&nbsp;&nbsp;
         <b-btn fab icon="cog" style="position:relative;right:0;bottom:0"></b-btn>&nbsp;&nbsp;
         <b-btn fab color="gray" icon="download" style="position:relative;right:0;bottom:0"></b-btn>
     </div>
 
     <div>
-        <br><br><b-label divider>Groups</b-label><br>
+        <br><br><b-text-divider sm bold ucase muted>Groups</b-text-divider><br>
         <b-btn-group>
             <b-btn color="theme">Send</b-btn>
             <b-btn color="Theme" icon="down-open"></b-btn>
