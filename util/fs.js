@@ -21,7 +21,7 @@ const csvToArray = require('./csvToArray')
     Get a list of files/directories at the path given
 
     #### Options
-    - `whitelist`
+    - `whitelist` (only applies to the top directory, not sub directories)
     - `blacklist`
     - `recursive` (true)
 */
@@ -61,7 +61,8 @@ const readDir = (dirPath, {
         let fileInfo = getFileInfo(dirPath, file)
 
         if( recursive && fileInfo.type == 'd' )
-            fileInfo.files = readDir(path.join(dirPath, file), {ignore, whitelist, blacklist, recursive, forceArray})
+            // (`whitelist` is for this directory only; sub directories list all their files)
+            fileInfo.files = readDir(path.join(dirPath, file), {ignore, blacklist, recursive, forceArray})
 
         info.push(fileInfo)
     }
