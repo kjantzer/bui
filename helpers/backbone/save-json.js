@@ -48,18 +48,24 @@ export async function saveJSON(jsonKey, key, val, {
         for( let k in changes ){
             let v = changes[k]
 
-            if( v == null && deleteNull ){
+            // keep null in `changes` so the server's JSON_MERGE_PATCH removes the key
+            if( v == null && deleteNull )
                 delete traits[k]
-                delete changes[k]
-            }else
+            else
                 traits[k] = v
         }
 
         if( save ){
-            await model.saveSync(jsonKey, changes, {patch, wait})
+            // only send changes, merged into the existing json on the server
+            await model.saveSync(jsonKey, {_merge: true, ...changes}, {patch, wait})
 
             // server may have responded with additional traits, so merge them in
             traits = {...(model.get(jsonKey)||{}), ...traits}
+
+            // server echoes removed keys back as null (and `_merge` if not echoed)
+            delete traits._merge
+            for( let k in changes )
+                if( changes[k] == null && deleteNull ) delete traits[k]
 
             // and update current model state
             model.set(jsonKey, traits)
