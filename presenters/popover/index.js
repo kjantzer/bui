@@ -382,7 +382,7 @@ export default class Popover {
 	}
 	
 	_updatePosition(){
-		this.popper.update()
+		this.popper?.update() // (the view can change after the popover closed)
 	}
 	
 	_onPositionCreate(data){

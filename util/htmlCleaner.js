@@ -98,7 +98,7 @@ function clean(str, opts={}){
 
     if( opts.keepParent === 'never' )
         el = el.childNodes[0] || el
-    if( opts.keepParent === false && el.childNodes[0].childNodes.length > 1 )
+    if( opts.keepParent === false && el.childNodes[0]?.childNodes.length > 1 ) // (nothing left after cleaning: no first child)
         el = el.childNodes[0] || el
 
     let html = el.innerHTML ? el.innerHTML : Array.from(el.childNodes).map(node=>node.toString()).join('')

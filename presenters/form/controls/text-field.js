@@ -526,7 +526,7 @@ class TextFieldElement extends HTMLElement {
 
 			div.innerHTML = htmlCleaner.clean(val, cleanOpts)
 			
-			let isInlineText = div.firstChild instanceof Text || !['P','DIV'].includes(div.firstChild.tagName)
+			let isInlineText = !div.firstChild || div.firstChild instanceof Text || !['P','DIV'].includes(div.firstChild.tagName) // (nothing left after cleaning: paste nothing)
 
 			if( cleanOpts.keepParent == 'never' || isInlineText )
 				lines.push(this.isHTML ? div.innerHTML : div.textContent)
