@@ -51,6 +51,7 @@ customElements.define('b-badge', class extends LitElement{
             justify-content: center;
             gap: .3em;
             vertical-align: middle;
+            flex-shrink: 0; /* (keeps its size beside text that clips, ex: in a flex row) */
             box-sizing: border-box;
             height: 1.6em;
             min-width: 1.6em;
