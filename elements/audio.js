@@ -9,6 +9,8 @@
     ```
 
     - slots `before`/`after`: full width rows above/below the controls (ex: a title or waveform)
+    - slot `progress`: drawn in place of the seek bar (ex: a waveform); the (invisible) slider stays over it,
+      so dragging, clicking, and the keyboard still seek
     - status: loading (the bar pulses), loaded, error (a message in place of the bar)
 
     Styling vars: --b-audio-bgd (soft card; `none` when inside a bar), --b-audio-padding,
@@ -118,6 +120,29 @@ customElements.define('b-audio', class extends LitElement {
             cursor: default;
         }
 
+        /* the seek bar, or slotted content under an invisible slider (see slot "progress") */
+        .progress-wrap {
+            position: relative;
+            display: grid;
+            align-items: center;
+            min-width: 60px;
+        }
+
+        [name="progress"] { display: none; }
+
+        :host([custom-progress]) [name="progress"] {
+            display: block;
+            min-width: 0;
+            overflow: hidden;
+        }
+
+        :host([custom-progress]) [part="progress"] {
+            position: absolute;
+            inset: 0;
+            height: 100%;
+            opacity: 0;
+        }
+
         [part="progress"]::-webkit-slider-runnable-track {
             height: var(--b-audio-progress-height);
             border-radius: 1em;
@@ -195,7 +220,7 @@ customElements.define('b-audio', class extends LitElement {
         :host([status="error"]) .error { display: flex; }
 
         :host([status="error"]) .time,
-        :host([status="error"]) [part="progress"] {
+        :host([status="error"]) .progress-wrap {
             display: none;
         }
 
@@ -240,11 +265,14 @@ customElements.define('b-audio', class extends LitElement {
 
             <span part="time-elapsed" class="elapsed time">0:00</span>
 
-            <input part="progress" type="range" value="0" step="any" disabled
-                aria-label="Seek"
-                @input=${this.progressSliderChanging}
-                @change=${this.progressSliderChangingDone}
-                class="progress"/>
+            <div class="progress-wrap">
+                <slot name="progress" @slotchange=${this.progressSlotChange}></slot>
+                <input part="progress" type="range" value="0" step="any" disabled
+                    aria-label="Seek"
+                    @input=${this.progressSliderChanging}
+                    @change=${this.progressSliderChangingDone}
+                    class="progress"/>
+            </div>
 
             <span part="time-remaining" class="remaining time">0:00</span>
 
@@ -413,6 +441,10 @@ customElements.define('b-audio', class extends LitElement {
 
         this.elapsed.innerHTML = formatTime(time)
         this.remaining.innerHTML = duration == Infinity || isNaN(duration) ? '' : '−'+formatTime(duration - time)
+    }
+
+    progressSlotChange(e){
+        this.toggleAttribute('custom-progress', e.currentTarget.assignedElements().length > 0)
     }
 
     progressSliderChanging(){
