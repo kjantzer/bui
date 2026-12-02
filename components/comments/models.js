@@ -35,6 +35,8 @@ export default class Comments extends Collection {
     onSync(data){
         if( this.gid == 'unread' && data?.ids ){
             this.remove(data.ids) // should be array of IDs
+        }else if( this.gid == 'unread' && data?.unreadIds ){
+            this.setUnread(data.unreadIds)
         }else{
             syncBackboneCollection.call(this, data)
         }
@@ -42,6 +44,18 @@ export default class Comments extends Collection {
 
     url(){ return `${API_ROOT}/comments/${this.group}/${this.gid}` }
     get model(){ return Comment }
+
+    // comments marked unread; refetch if any aren't in this coll yet (unread coll only has recent read comments)
+    setUnread(ids){
+        let missing = ids.filter(id=>{
+            let model = this.get(id)
+            model?.set('ts_read', null)
+            return !model
+        })
+
+        if( missing.length )
+            this.fetch()
+    }
 
     get isThread(){ return this.group == 'thread' }
 
@@ -160,6 +174,22 @@ export function markCommentRead(model){
     }, 1000);
 }
 
+// undo marking a comment read (ex: to come back to it later)
+export async function markCommentUnread(model){
+
+    if( !User ) return console.warn('Comments: cannot mark unread, no User object');
+
+    if( model.isUnread || model.isByMe ) return
+
+    // in case it's still queued to be marked read
+    ReadComments.delete(model)
+
+    model.set('ts_read', null)
+
+    return fetch(`${API_ROOT}/comments/_/_/unread`, {
+        method: 'POST', body: JSON.stringify({ids: [model.id]}), headers:{'Content-type': 'application/json'}
+    })
+}
 
 class CommentFiles extends Collection {
     get url(){ return this.parentModel.url()+'/files' }

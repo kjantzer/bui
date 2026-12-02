@@ -36,6 +36,7 @@ module.exports = class Comments extends Model {
             ['delete', '/:id', 'destroy'],
 
             ['post', '/read', 'markRead'],
+            ['post', '/unread', 'markUnread'],
         ],
         sync: true
     }}
@@ -270,6 +271,21 @@ module.exports = class Comments extends Model {
         // only sync to this user's clients (other mentioned users may not have read these yet)
         let uid = this.req.user.id
         new Comments({group: '_', gid: 'unread'}).syncData({ids}, {
+            toClients: socket=>socket.request.user?.id == uid
+        })
+    }
+
+    // undo `markRead` for this user (ex: to come back to a comment later)
+    async markUnread(){
+        let {ids} = this.req.body
+        let uid = this.req.user.id
+
+        if( !ids?.length ) return
+
+        await this.db.query(/*sql*/`DELETE FROM comment_reads WHERE uid = ? AND cid IN (?)`, [uid, ids])
+
+        // only sync to this user's clients
+        new Comments({group: '_', gid: 'unread'}).syncData({unreadIds: ids}, {
             toClients: socket=>socket.request.user?.id == uid
         })
     }
