@@ -214,9 +214,13 @@ module.exports = class OnixProductModel {
         if( num ) this.seriesNum = num
     }
 
-    get seriesNum(){ 
+    get seriesNum(){
         if( this.is2 ) return this.onix.getValue('Series.SeriesPartName')
+
         return this.onix.getValue('DescriptiveDetail.Collection.TitleDetail.TitleElement.PartNumber')
+            ?? this.onix.getValue('DescriptiveDetail.Collection.CollectionSequence.CollectionSequenceNumber')
+            // some (ex: Tantor) put the number on the product level title: <TitleElement><PartNumber>7</PartNumber>...
+            ?? (this.seriesName ? this.onix.getValue('DescriptiveDetail.TitleDetail.TitleElement.PartNumber') : undefined)
     }
 
     set seriesNum(num){ 
