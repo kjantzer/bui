@@ -229,7 +229,8 @@ customElements.define('b-list-header', class extends LitElement{
     }
 
     static properties = {
-        disableHideShowMenu: {type: Boolean}
+        disableHideShowMenu: {type: Boolean},
+        resizable: {type: Boolean} // drag a column's right edge to resize it (double click resets)
     }
 
     static get styles(){return [this.sharedStyles, grayHeaderStyles(), css`
@@ -327,6 +328,29 @@ customElements.define('b-list-header', class extends LitElement{
         [sort][sorted="asc"] b-list-header-sort {
             --b-btn-icon-rotate: -90deg;
         }
+
+        .col-resize {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 7px;
+            height: 100%;
+            padding: 0;
+            border: none;
+            cursor: col-resize;
+            z-index: 2;
+            touch-action: none;
+        }
+
+        .col-resize:hover,
+        .col-resize.resizing {
+            background: linear-gradient(to left, var(--theme) 2px, transparent 2px);
+        }
+
+        :host(.resizing) {
+            cursor: col-resize;
+            user-select: none;
+        }
     `]}
 
     get list(){ return this.parentElement }
@@ -406,6 +430,13 @@ customElements.define('b-list-header', class extends LitElement{
 
         this.cols = cols
         this.colsHidden = store.create(`b-list:${this.parentElement.key}:cols-hidden`, this.colsHiddenByDefault)
+
+        if( this.resizable ){
+            // widths are only remembered when the list has a `key` (else lists would share them)
+            if( this.parentElement.key )
+                this.colWidths = store.create(`b-list:${this.parentElement.key}:col-widths`)
+            cols.forEach(col=>this.addResizeHandle(col))
+        }
 
         this.parentElement.style.setProperty('--grid-template-cols', gridTemplate.join(' '))
 
@@ -541,9 +572,10 @@ customElements.define('b-list-header', class extends LitElement{
 
         let parentEl = this.parentElement
         let hidden = this.colsHidden()
+        let widths = this.colWidths?.() || {}
 
         this.cols.forEach(col=>{
-            
+
             if( hidden?.includes(col.id) ){
 
                 parentEl.style.setProperty(`--grid-col-${col.num}-width`, '0px', 'important')
@@ -551,17 +583,92 @@ customElements.define('b-list-header', class extends LitElement{
                 parentEl.style.setProperty(`--grid-col-${col.num}-visibility`, 'hidden')
 
             }else{
-                parentEl.style.setProperty(`--grid-col-${col.num}-width`, col.width)
+                parentEl.style.setProperty(`--grid-col-${col.num}-width`, widths[col.id] ? widths[col.id]+'px' : col.width)
                 parentEl.style.removeProperty(`--grid-col-${col.num}-height`)
                 parentEl.style.removeProperty(`--grid-col-${col.num}-visibility`)
             }
         })
     }
 
+    addResizeHandle(col){
+        let handle = document.createElement('div')
+        handle.className = 'col-resize'
+        handle.title = 'Drag to resize (double click to reset)'
+
+        // don't let the handle trigger the column's sort
+        handle.addEventListener('click', e=>e.stopPropagation())
+        handle.addEventListener('dblclick', e=>{
+            e.stopPropagation()
+            this.colWidths?.({_merge: true, [col.id]: null})
+            this.applyProps()
+        })
+        handle.addEventListener('pointerdown', e=>this.startResize(e, col))
+
+        col.el.appendChild(handle)
+    }
+
+    startResize(e, col){
+        if( e.button !== 0 ) return
+
+        e.preventDefault()
+        e.stopPropagation()
+
+        let handle = e.currentTarget
+        let prop = `--grid-col-${col.num}-width`
+        let startX = e.clientX
+        let startW = col.el.getBoundingClientRect().width
+        let width = startW
+        let frame
+
+        // dragging over the rows shouldn't select their text
+        let noSelect = e=>e.preventDefault()
+        document.getSelection()?.removeAllRanges()
+        document.addEventListener('selectstart', noSelect, true)
+
+        handle.setPointerCapture(e.pointerId)
+        handle.classList.add('resizing')
+        this.classList.add('resizing')
+
+        let move = e=>{
+            width = Math.round(Math.max(MIN_COL_WIDTH, startW + e.clientX - startX))
+
+            // set the width once per frame (each set relayouts every row)
+            frame ||= requestAnimationFrame(()=>{
+                frame = null
+                this.parentElement.style.setProperty(prop, width+'px')
+            })
+        }
+
+        // capture is released on pointerup/cancel, and also if the handle is removed mid drag
+        let end = ()=>{
+            handle.removeEventListener('pointermove', move)
+            handle.removeEventListener('lostpointercapture', end)
+            document.removeEventListener('selectstart', noSelect, true)
+            handle.classList.remove('resizing')
+            this.classList.remove('resizing')
+
+            if( frame ) cancelAnimationFrame(frame)
+
+            // ignore a click or tiny accidental drag (keeps a flexible `w` like `1fr`)
+            if( Math.abs(width - startW) <= 2 ){
+                this.applyProps()
+                return
+            }
+
+            this.parentElement.style.setProperty(prop, width+'px')
+            this.colWidths?.({_merge: true, [col.id]: width})
+        }
+
+        handle.addEventListener('pointermove', move)
+        handle.addEventListener('lostpointercapture', end)
+    }
+
 })
 
 export default customElements.get('b-list-header')
 
+
+const MIN_COL_WIDTH = 30
 
 function isCell(el){
     return !el.hidden && !el.slot && !['STYLE', 'SLOT'].includes(el.tagName) && el.getAttribute('cell') != 'no' //&& el.checkVisibility()

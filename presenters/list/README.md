@@ -523,6 +523,14 @@ Use `hide` to make the column hidden by default. A user can right+click on the h
 </b-list>
 ```
 
+Add `resizable` to let users drag a column's right edge to resize it (like a spreadsheet). Widths are remembered per list `key` and column label (or `cid`) in localStorage; without a `key` they reset on reload. Double click the edge to reset a column to its `w`. `resizable` must be set when the header first renders.
+
+```html
+<b-list key="my-list" row="row-element-name">
+    <b-list-header resizable></b-list-header>
+</b-list>
+```
+
 ### Footer
 A list footer can be displayed at the bottom of the list
 
