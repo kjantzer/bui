@@ -230,7 +230,8 @@ customElements.define('b-list-header', class extends LitElement{
 
     static properties = {
         disableHideShowMenu: {type: Boolean},
-        noresize: {type: Boolean} // columns are resizable by default (drag a column's right edge; double click resets)
+        noresize: {type: Boolean}, // columns are resizable by default (drag a column's right edge; double click resets)
+        noreorder: {type: Boolean} // columns can be moved by default (drag a header cell left/right)
     }
 
     static get styles(){return [this.sharedStyles, grayHeaderStyles(), css`
@@ -351,6 +352,18 @@ customElements.define('b-list-header', class extends LitElement{
             cursor: col-resize;
             user-select: none;
         }
+
+        :host(.moving),
+        :host(.moving) > * {
+            cursor: grabbing !important;
+            user-select: none;
+        }
+
+        :host(.moving.move-locked),
+        :host(.moving.move-locked) > * {
+            cursor: not-allowed !important;
+        }
+
     `]}
 
     get list(){ return this.parentElement }
@@ -399,6 +412,8 @@ customElements.define('b-list-header', class extends LitElement{
             col.id = el.getAttribute('cid') || col.label
             col.num = i+1
             col.hide = el.getAttribute('hide') == 'never' ? false : (el.hasAttribute('hide')?true:undefined)
+            // sticky columns stay put (their `left` offsets assume they are first)
+            col.locked = el.hasAttribute('sticky') || el.getAttribute('move') == 'never'
 
             // does this header label match a sort label?
             if( sortsByLabel[col.label] ){
@@ -426,6 +441,8 @@ customElements.define('b-list-header', class extends LitElement{
             gridTemplate.push(`var(${colWidth})`)
 
             el.style.setProperty('visibility', this.disableHideShowMenu ? 'visible' : `var(--grid-col-${i+1}-visibility, visible)`)
+            el.style.setProperty('order', `var(--grid-col-${i+1}-order, 0)`)
+            el.style.setProperty('opacity', `var(--grid-col-${i+1}-opacity, 1)`)
         })
 
         this.cols = cols
@@ -437,6 +454,14 @@ customElements.define('b-list-header', class extends LitElement{
                 ? store.create(`b-list:${this.parentElement.key}:col-widths`)
                 : memoryStore()
             cols.forEach(col=>this.addResizeHandle(col))
+        }
+
+        if( !this.noreorder ){
+            this.colOrder = this.parentElement.key
+                ? store.create(`b-list:${this.parentElement.key}:col-order`)
+                : memoryStore()
+            // locked cols listen too, so dragging them doesn't sort or select text
+            cols.forEach(col=>col.el.addEventListener('pointerdown', e=>this.startMove(e, col)))
         }
 
         this.parentElement.style.setProperty('--grid-template-cols', gridTemplate.join(' '))
@@ -453,6 +478,9 @@ customElements.define('b-list-header', class extends LitElement{
                 children.forEach((el, i)=>{
                     el.style.setProperty('visibility', this.disableHideShowMenu ? 'visible' :`var(--grid-col-${i+1}-visibility, visible)`)
                     el.style.setProperty('height', this.disableHideShowMenu ? 'auto' : `var(--grid-col-${i+1}-height, auto)`)
+                    // negative when reordered, so non-cell content (ex: full width details) stays after the cells
+                    el.style.setProperty('order', `var(--grid-col-${i+1}-order, 0)`)
+                    el.style.setProperty('opacity', `var(--grid-col-${i+1}-opacity, 1)`)
                 })
 
             }
@@ -531,6 +559,8 @@ customElements.define('b-list-header', class extends LitElement{
         let hidden = this.colsHidden() || []
         let hiddenByDefault = this.colsHiddenByDefault
         let hasWidths = Object.keys(this.colWidths?.() || {}).length > 0
+        let hasOrder = this.colOrder?.()?.length > 0
+        let hasLayout = hasWidths || hasOrder
         let isDefaultHidden = hidden.length == hiddenByDefault.length
             && hidden.every(id=>hiddenByDefault.includes(id))
 
@@ -539,11 +569,12 @@ customElements.define('b-list-header', class extends LitElement{
             hidden.length && {label: 'Show All Columns', val: 'show-all', icon: 'visibility', clearsAll: true},
             // (without default hidden cols, this would be the same as Show All)
             hiddenByDefault.length && !isDefaultHidden && {label: 'Reset to Default', val: 'reset', icon: 'restart_alt', clearsAll: true,
-                description: hasWidths ? 'Default columns and widths' : ''},
+                description: hasLayout ? 'Default columns, widths, and order' : ''},
         ]
 
-        if( hasWidths )
-            actions.push({label: 'Reset Column Widths', val: 'reset-widths', icon: 'restart_alt', clearsAll: true})
+        if( hasLayout )
+            actions.push({label: 'Reset Column Layout', val: 'reset-layout', icon: 'restart_alt', clearsAll: true,
+                description: [hasWidths&&'widths', hasOrder&&'order'].filter(d=>d).join(' and ').replace(/^./, s=>s.toUpperCase())})
 
         actions = actions.filter(d=>d)
 
@@ -581,9 +612,12 @@ customElements.define('b-list-header', class extends LitElement{
         if( action == 'reset' ){
             this.colsHidden(hiddenByDefault)
             this.colWidths?.(null)
+            this.colOrder?.(null)
         }
-        else if( action == 'reset-widths' )
+        else if( action == 'reset-layout' ){
             this.colWidths?.(null)
+            this.colOrder?.(null)
+        }
         else if( action == 'show-all' || selected.length == 0 )
             this.colsHidden([])
         else
@@ -611,6 +645,247 @@ customElements.define('b-list-header', class extends LitElement{
                 parentEl.style.removeProperty(`--grid-col-${col.num}-height`)
                 parentEl.style.removeProperty(`--grid-col-${col.num}-visibility`)
             }
+        })
+
+        this.applyOrder()
+    }
+
+    // cols in the order they're displayed (saved order, with locked cols kept in place)
+    get orderedCols(){
+        let saved = this.colOrder?.()
+
+        if( !Array.isArray(saved) || !saved.length )
+            return this.cols.slice()
+
+        let byId = new Map(this.cols.map(col=>[col.id, col]))
+        let seq = [...new Set(saved.map(id=>byId.get(id)).filter(col=>col && !col.locked))]
+
+        // cols added since the order was saved go after the col they follow by default
+        this.cols.forEach((col, i)=>{
+            if( col.locked || seq.includes(col) ) return
+            let prev = this.cols.slice(0, i).reverse().find(c=>seq.includes(c))
+            seq.splice(prev ? seq.indexOf(prev)+1 : 0, 0, col)
+        })
+
+        return this.fillOrder(seq)
+    }
+
+    // locked cols keep their default position; the others fill the remaining spots in `seq` order
+    fillOrder(seq){
+        let result = this.cols.map(col=>col.locked ? col : null)
+        let movable = seq.filter(col=>!col.locked)
+        return result.map(col=>col || movable.shift())
+    }
+
+    applyOrder(){
+        let parentEl = this.parentElement
+        let order = this.orderedCols
+        let isDefault = order.every((col, i)=>col.num == i+1)
+
+        parentEl.style.setProperty('--grid-template-cols', order.map(col=>`var(--grid-col-${col.num}-width)`).join(' '))
+
+        order.forEach((col, i)=>{
+            // negative so anything that isn't a cell (default order 0) stays after the cells
+            if( isDefault )
+                parentEl.style.removeProperty(`--grid-col-${col.num}-order`)
+            else
+                parentEl.style.setProperty(`--grid-col-${col.num}-order`, i - order.length)
+        })
+    }
+
+    startMove(e, col){
+        if( e.button !== 0 || isInteractive(e, col.el) ) return
+
+        let startX = e.clientX
+        let lastX = startX
+        let moving = false
+        let result = null
+        let frame
+        let ghost
+        let scrollFrame
+
+        let noSelect = e=>e.preventDefault()
+
+        let move = e=>{
+            lastX = e.clientX
+
+            if( !moving ){
+                if( Math.abs(lastX - startX) < MOVE_THRESHOLD ) return
+                moving = true
+                document.getSelection()?.removeAllRanges()
+                document.addEventListener('selectstart', noSelect, true)
+                this.classList.add('moving')
+                this.classList.toggle('move-locked', col.locked)
+
+                if( !col.locked ){
+                    this.parentElement.style.setProperty(`--grid-col-${col.num}-opacity`, '.35')
+                    ghost = createMoveGhost(col)
+                    scrollFrame = requestAnimationFrame(autoScroll)
+                }
+            }
+
+            if( col.locked ) return
+
+            // the ghost follows the pointer (horizontally, like the column would)
+            ghost.style.transform = `translateX(${lastX - startX}px)`
+
+            update()
+        }
+
+        // rects are read each frame, so scrolling mid drag is fine
+        let update = ()=>{
+            frame ||= requestAnimationFrame(()=>{
+                frame = null
+                result = this.moveResult(col, lastX)
+                this.showMoveIndicator(col, result)
+            })
+        }
+
+        // scroll the list while the pointer is near (or past) the edge of its scrollable area
+        let autoScroll = ()=>{
+            let dx = this.moveScrollAmount(lastX)
+
+            if( dx ){
+                let scroller = this.list?.list || this
+                let before = scroller.scrollLeft
+                scroller.scrollLeft += dx
+                if( scroller.scrollLeft != before ) update()
+            }
+
+            scrollFrame = requestAnimationFrame(autoScroll)
+        }
+
+        let end = e=>{
+            window.removeEventListener('pointermove', move)
+            window.removeEventListener('pointerup', end)
+            window.removeEventListener('pointercancel', end)
+            window.removeEventListener('keydown', cancel, true)
+
+            if( !moving ) return
+
+            if( frame ) cancelAnimationFrame(frame)
+            if( scrollFrame ) cancelAnimationFrame(scrollFrame)
+            document.removeEventListener('selectstart', noSelect, true)
+            this.classList.remove('moving', 'move-locked')
+            this.parentElement.style.removeProperty(`--grid-col-${col.num}-opacity`)
+            ghost?.remove()
+            this.showMoveIndicator()
+
+            // the click after a drag shouldn't sort the column
+            let stopClick = e=>e.stopPropagation()
+            window.addEventListener('click', stopClick, true)
+            setTimeout(()=>window.removeEventListener('click', stopClick, true))
+
+            if( e?.type != 'pointerup' || col.locked ) return
+
+            result = this.moveResult(col, lastX)
+            if( !result ) return
+
+            let isDefault = result.every((c, i)=>c.num == i+1)
+            this.colOrder(isDefault ? null : result.map(c=>c.id))
+            this.applyOrder()
+        }
+
+        let cancel = e=>{
+            if( e.key != 'Escape' ) return
+            e.stopPropagation()
+            end()
+        }
+
+        window.addEventListener('pointermove', move)
+        window.addEventListener('pointerup', end)
+        window.addEventListener('pointercancel', end)
+        window.addEventListener('keydown', cancel, true)
+    }
+
+    // px to scroll this frame when moving a col with the pointer at `x` (0 when not near an edge)
+    // the scrollable area is between any sticky cols, so the edge zone is just inside them
+    moveScrollAmount(x){
+        let rect = this.getBoundingClientRect()
+        let left = rect.left
+        let right = rect.right
+
+        // only sticky cols that are currently stuck to an edge cover the scrolling area
+        this.cols.forEach(col=>{
+            let sticky = col.el.getAttribute('sticky')
+            if( sticky === null ) return
+
+            let r = col.el.getBoundingClientRect()
+            if( !r.width ) return
+
+            let style = getComputedStyle(col.el)
+
+            if( sticky == 'right' ){
+                if( Math.abs(rect.right - r.right - (parseFloat(style.right)||0)) <= 2 )
+                    right = Math.min(right, r.left)
+            }
+            else if( Math.abs(r.left - rect.left - (parseFloat(style.left)||0)) <= 2 )
+                left = Math.max(left, r.right)
+        })
+
+        // faster the closer to (or further past) the edge
+        let speed = dist=>Math.round(MOVE_SCROLL_SPEED * Math.min(1, (MOVE_SCROLL_EDGE - dist) / MOVE_SCROLL_EDGE + .2))
+
+        if( x > right - MOVE_SCROLL_EDGE ) return speed(right - x)
+        if( x < left + MOVE_SCROLL_EDGE ) return -speed(x - left)
+        return 0
+    }
+
+    // the order if `col` were dropped at `x` (null if nothing would change)
+    moveResult(col, x){
+        let order = this.orderedCols
+        let targets = order.filter(c=>c != col && c.el.getBoundingClientRect().width > 0)
+
+        let target = targets.find(c=>x < c.el.getBoundingClientRect().right) || targets.at(-1)
+        if( !target ) return null
+
+        let rect = target.el.getBoundingClientRect()
+        let after = x > rect.left + rect.width / 2
+
+        let seq = order.filter(c=>c != col)
+        seq.splice(seq.indexOf(target) + (after ? 1 : 0), 0, col)
+
+        let result = this.fillOrder(seq)
+        return result.every((c, i)=>c == order[i]) ? null : result
+    }
+
+    // a line where `col` will land, from the header down through the visible rows
+    // (on document.body so it's not a grid item picking up cell styles, and can cover the rows)
+    showMoveIndicator(col, result){
+
+        if( !result ){
+            this.moveIndicator?.remove()
+            this.moveIndicator = null
+            return
+        }
+
+        let i = result.indexOf(col)
+        let isVisible = c=>c.el.getBoundingClientRect().width > 0
+        let prev = result.slice(0, i).reverse().find(isVisible)
+        let next = result.slice(i+1).find(isVisible)
+        let x = prev ? prev.el.getBoundingClientRect().right : next.el.getBoundingClientRect().left
+
+        let top = this.getBoundingClientRect().top
+        let bottom = Math.min(window.innerHeight, this.parentElement.getBoundingClientRect().bottom)
+
+        if( !this.moveIndicator ){
+            this.moveIndicator = document.createElement('div')
+            Object.assign(this.moveIndicator.style, {
+                position: 'fixed',
+                width: '3px',
+                borderRadius: '2px',
+                background: 'var(--theme, #2e7d32)',
+                boxShadow: '0 0 0 1px var(--theme-bgd, #fff)',
+                pointerEvents: 'none',
+                zIndex: 100000,
+            })
+            document.body.appendChild(this.moveIndicator)
+        }
+
+        Object.assign(this.moveIndicator.style, {
+            left: (x - 1.5)+'px',
+            top: top+'px',
+            height: Math.max(0, bottom - top)+'px'
         })
     }
 
@@ -693,20 +968,71 @@ export default customElements.get('b-list-header')
 
 
 const MIN_COL_WIDTH = 30
+const MOVE_THRESHOLD = 5 // px a header must be dragged before it starts moving (so a click still sorts)
+const MOVE_SCROLL_EDGE = 60 // px from the edge of the list where moving a col starts scrolling it
+const MOVE_SCROLL_SPEED = 20 // max px scrolled per frame
 
 // same api as a `store.create()` fn, but kept in memory (for lists without a `key`)
 function memoryStore(){
-    let data = {}
+    let data
     return val=>{
         if( val === undefined ) return data
-        if( val === null ) return data = {}
+        if( val === null ) return data = undefined
+
+        if( Array.isArray(val) || typeof val != 'object' || !val._merge )
+            return data = val
 
         let {_merge, ...vals} = val
-        data = _merge ? {...data, ...vals} : vals
+        data = {...(data||{}), ...vals}
 
         for( let k in data )
             if( data[k] === null || data[k] === undefined ) delete data[k]
     }
+}
+
+// a copy of the header cell that follows the pointer while moving a column
+function createMoveGhost(col){
+    let rect = col.el.getBoundingClientRect()
+    let ghost = document.createElement('div')
+    ghost.textContent = col.label
+
+    Object.assign(ghost.style, {
+        position: 'fixed',
+        left: rect.left+'px',
+        top: rect.top+'px',
+        width: Math.min(rect.width, 320)+'px',
+        height: rect.height+'px',
+        boxSizing: 'border-box',
+        padding: '0 .75em',
+        display: 'flex',
+        alignItems: 'center',
+        overflow: 'hidden',
+        whiteSpace: 'nowrap',
+        textOverflow: 'ellipsis',
+        font: getComputedStyle(col.el).font,
+        fontWeight: 'bold',
+        color: 'var(--theme-text, inherit)',
+        background: 'var(--theme-bgd, #fff)',
+        border: 'solid 2px var(--theme, #2e7d32)',
+        borderRadius: '4px',
+        boxShadow: '0 4px 12px rgba(0,0,0,.25)',
+        cursor: 'grabbing',
+        pointerEvents: 'none',
+        zIndex: 100001,
+    })
+
+    document.body.appendChild(ghost)
+    return ghost
+}
+
+// is the pointer on something in the header cell that has its own click (ex: a button)?
+function isInteractive(e, cellEl){
+    for( let el of e.composedPath() ){
+        if( el == cellEl ) return false
+        if( el.matches?.('b-btn, button, a, input, textarea, select, check-box, select-field, text-field, [contenteditable], [slot="control"], .col-resize') )
+            return true
+    }
+    return false
 }
 
 function isCell(el){
