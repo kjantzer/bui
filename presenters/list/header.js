@@ -230,7 +230,7 @@ customElements.define('b-list-header', class extends LitElement{
 
     static properties = {
         disableHideShowMenu: {type: Boolean},
-        resizable: {type: Boolean} // drag a column's right edge to resize it (double click resets)
+        noresize: {type: Boolean} // columns are resizable by default (drag a column's right edge; double click resets)
     }
 
     static get styles(){return [this.sharedStyles, grayHeaderStyles(), css`
@@ -431,10 +431,11 @@ customElements.define('b-list-header', class extends LitElement{
         this.cols = cols
         this.colsHidden = store.create(`b-list:${this.parentElement.key}:cols-hidden`, this.colsHiddenByDefault)
 
-        if( this.resizable ){
+        if( !this.noresize ){
             // widths are only remembered when the list has a `key` (else lists would share them)
-            if( this.parentElement.key )
-                this.colWidths = store.create(`b-list:${this.parentElement.key}:col-widths`)
+            this.colWidths = this.parentElement.key
+                ? store.create(`b-list:${this.parentElement.key}:col-widths`)
+                : memoryStore()
             cols.forEach(col=>this.addResizeHandle(col))
         }
 
@@ -526,8 +527,27 @@ customElements.define('b-list-header', class extends LitElement{
     }
 
     async showMenu(e){
-        if(this.disableHideShowMenu) return
-        let menu = this.cols.map(col=>{
+
+        let hidden = this.colsHidden() || []
+        let hiddenByDefault = this.colsHiddenByDefault
+        let hasWidths = Object.keys(this.colWidths?.() || {}).length > 0
+        let isDefaultHidden = hidden.length == hiddenByDefault.length
+            && hidden.every(id=>hiddenByDefault.includes(id))
+
+        // actions are only shown when they'd change something
+        let actions = this.disableHideShowMenu ? [] : [
+            hidden.length && {label: 'Show All Columns', val: 'show-all', icon: 'visibility', clearsAll: true},
+            // (without default hidden cols, this would be the same as Show All)
+            hiddenByDefault.length && !isDefaultHidden && {label: 'Reset to Default', val: 'reset', icon: 'restart_alt', clearsAll: true,
+                description: hasWidths ? 'Default columns and widths' : ''},
+        ]
+
+        if( hasWidths )
+            actions.push({label: 'Reset Column Widths', val: 'reset-widths', icon: 'restart_alt', clearsAll: true})
+
+        actions = actions.filter(d=>d)
+
+        let cols = this.disableHideShowMenu ? [] : this.cols.map(col=>{
             if( col.hide === false )
                 return {title: col.label}
 
@@ -538,32 +558,36 @@ customElements.define('b-list-header', class extends LitElement{
             }
         })
 
-        let hasDefaultHidden = this.cols.find(col=>col.hide)
+        if( !actions.length && !cols.length ) return
 
-        menu = [
-            {divider: 'Show/hide columns'},
-            {label: 'Show All', val: '', clearsAll: true},
-            (hasDefaultHidden?{label: 'Reset to Default', val: 'reset', clearsAll: true}:''),
-            '-'
-        ].concat(menu)
+        let menu = [
+            ...actions,
+            (actions.length && cols.length ? '-' : ''),
+            (cols.length ? {divider: 'Show/hide columns'} : ''),
+            ...cols
+        ].filter(d=>d)
 
         let selected = await new Menu(menu, {
             multiple: 'always',
             iconSelected: 'visibility_off',
             iconDeselected: 'visibility',
-            selected: this.colsHidden()
+            selected: hidden
         }).popOver(e)
 
         if( !selected ) return
 
-        if( selected[0]?.val == 'reset' )
-            this.colsHidden(this.colsHiddenByDefault)
-        else if( selected.length == 0 || !selected[0].val )
-            this.colsHidden([])
-        else{
-            let cols = selected.map(d=>d.val)
-            this.colsHidden(cols)
+        let action = selected[0]?.clearsAll ? selected[0].val : null
+
+        if( action == 'reset' ){
+            this.colsHidden(hiddenByDefault)
+            this.colWidths?.(null)
         }
+        else if( action == 'reset-widths' )
+            this.colWidths?.(null)
+        else if( action == 'show-all' || selected.length == 0 )
+            this.colsHidden([])
+        else
+            this.colsHidden(selected.map(d=>d.val))
 
         this.applyProps()
     }
@@ -669,6 +693,21 @@ export default customElements.get('b-list-header')
 
 
 const MIN_COL_WIDTH = 30
+
+// same api as a `store.create()` fn, but kept in memory (for lists without a `key`)
+function memoryStore(){
+    let data = {}
+    return val=>{
+        if( val === undefined ) return data
+        if( val === null ) return data = {}
+
+        let {_merge, ...vals} = val
+        data = _merge ? {...data, ...vals} : vals
+
+        for( let k in data )
+            if( data[k] === null || data[k] === undefined ) delete data[k]
+    }
+}
 
 function isCell(el){
     return !el.hidden && !el.slot && !['STYLE', 'SLOT'].includes(el.tagName) && el.getAttribute('cell') != 'no' //&& el.checkVisibility()
