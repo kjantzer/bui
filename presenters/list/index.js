@@ -778,7 +778,9 @@ customElements.define('b-list', class extends LitElement {
             this.refresh()
         }, 200)
 
-        this.header = this.$$('[name="header"]').assignedNodes()[0]
+        // (the header slot can hold more than the column headers, ex: a strip above them; they're the one that scrolls)
+        let headers = this.$$('[name="header"]').assignedElements()
+        this.header = headers.find(el=>el.localName == 'b-list-header') || headers[0]
         this.footer = this.$$('[name="footer"]').assignedNodes()[0]
 
         if( this.header || this.footer )
