@@ -198,15 +198,16 @@ module.exports = class Comments extends Model {
             return
 
         let meta = this.attrs.meta
+        let body = this.attrs.comment_plain || ''
         let msg = {
             tag: this.group+':'+this.gid,
             title: this.req.user.name,
-            body: this.attrs.comment_plain,
+            // (push payloads are limited to ~4KB, so the full comment isn't sent; a long one would fail)
+            body: body.length > 300 ? body.slice(0, 300).trim()+'…' : body,
             // since user was directly mentioned, keep notif open
             requireInteraction: true,
             data: {
-                path: this.attrs.meta.path,
-                attrs: this.attrs
+                path: this.attrs.meta.path
             }
         }
 
@@ -223,7 +224,7 @@ module.exports = class Comments extends Model {
         }
 
         if( EmailNotification && mentions.length > 0 ){
-            EmailNotification.sendToMentions(this.req, mentions, msg)
+            EmailNotification.sendToMentions(this.req, mentions, {...msg, data: {...msg.data, attrs: this.attrs}})
         }
 
     }

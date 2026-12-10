@@ -77,11 +77,17 @@ export const notifClick = async (event)=>{
 
         let client = await getClient()
 
-        if( client ){
-            client.focus()
+        // (a path may be given without the leading slash, ex: `server-errors`)
+        let url = new URL(notif.data?.path || '/', location.origin).href
 
-        }else{
-            client = await clients.openWindow(location.origin+(notif.data.path||''));
+        // focusing can fail (ex: the window was closed); open a new one instead
+        if( client )
+            client = await client.focus().catch(err=>null)
+
+        if( !client ){
+            client = await clients.openWindow(url).catch(err=>null)
+            // (a new window loads at the path; no need to tell it to go there)
+            if( client ) return notif.close()
         }
 
         if( client && client.postMessage ){

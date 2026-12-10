@@ -82,7 +82,15 @@ module.exports = class PushMsg extends Model {
         // track push msg in the DB, then include the ID in the message
         await this.add({payload: this.msg})
         msg.data.id = this.id
-        msg = JSON.stringify(msg)
+
+        // push services reject payloads over ~4KB (after encryption); shorten the body to fit
+        let json = JSON.stringify(msg)
+        let over = Buffer.byteLength(json) - 3000
+        if( over > 0 && msg.body ){
+            msg = {...msg, body: msg.body.slice(0, Math.max(0, msg.body.length - over - 1))+'…'}
+            json = JSON.stringify(msg)
+        }
+        msg = json
 
         // make sure we have an array of users if only given one
         if( !Array.isArray(users) )
@@ -104,13 +112,16 @@ module.exports = class PushMsg extends Model {
 
             }catch(err){
 
-                console.log(err); // FIXME: may not be expired
+                // only 404/410 mean the sub is expired or unsubscribed; others (ex: 413 payload too large,
+                // a push service outage) say nothing about the sub, so keep it
+                if( ![404, 410].includes(err.statusCode) ){
+                    console.log('push msg failed', err.statusCode, err.body || err.message)
+                    return
+                }
 
-                // an error *likely* means the sub is expired, so delete it now
-                // NOTE: make should mark as deleted/expired instead?
                 await sub.destroy().catch(err=>{
                     console.log('problem deleting expired subscription', err);
-                })                
+                })
             }
         }))
 
