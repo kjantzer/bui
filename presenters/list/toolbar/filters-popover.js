@@ -14,6 +14,16 @@
 
     Changes are queued while it's open: the list updates on Apply (or closing it); Cancel puts them back
 
+    Quick filters (opt in per list): the short filters' choices as chips above the full list, so most changes
+    are one tap; the full list is still below for everything else (multi "Not", custom views, long lists).
+    A filter qualifies when its values are a plain list of at most `quickMax` (default 8), with no submenus,
+    selections or custom view; `quick: false` on a filter leaves it out.
+
+    ```js
+    filters: {options: {quick: true}, ...}                       // every filter that qualifies
+    filters: {options: {quick: ['role', 'status']}, ...}         // just these (in this order), if they qualify
+    ```
+
     ```js
     FiltersPopover.open(filters, btn, {filter: 'type'})
     ```
@@ -333,6 +343,59 @@ export default class FiltersPopover extends LitElement {
             font-size: .78em;
             font-weight: 600;
             color: var(--theme-text-accent);
+        }
+
+        /* quick filters: each short filter's choices as chips, above the full list */
+        .quick {
+            display: grid;
+            gap: .85rem;
+            padding: .6rem 1.15rem .9rem;
+            border-bottom: solid 1px var(--theme-bgd-accent);
+            margin-bottom: .25rem;
+        }
+
+        .quick-label {
+            font-size: .78em;
+            font-weight: 600;
+            color: var(--theme-text-accent);
+            margin-bottom: .4rem;
+        }
+
+        .quick-label span { font-weight: 400; }
+
+        .chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: .4rem;
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: .2rem;
+            font: inherit;
+            font-size: .9em;
+            line-height: 1.2;
+            padding: .45rem .85rem;
+            border-radius: 2em;
+            border: solid 1px color-mix(in srgb, var(--theme-text) 16%, transparent);
+            background: none;
+            color: var(--theme-text);
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .chip b-icon { font-size: 1em; margin-left: -.15rem; }
+
+        @media (hover) {
+            .chip:not([on]):hover { background: var(--theme-bgd-accent); }
+        }
+
+        .chip[on] {
+            background: color-mix(in srgb, var(--theme) 16%, transparent);
+            border-color: color-mix(in srgb, var(--theme) 55%, transparent);
+            color: var(--theme);
+            font-weight: 600;
         }
 
         .sep {
@@ -951,7 +1014,7 @@ export default class FiltersPopover extends LitElement {
 
             <div class="body" ?drilled=${this.narrow && !!picked}>
                 <div class="list">
-                    ${this.query ? this.renderSearch() : this.renderGroups()}
+                    ${this.query ? this.renderSearch() : html`${this.renderQuick()}${this.renderGroups({all: this.quickFilters.length > 0})}`}
                 </div>
 
                 ${shown == PRESETS ? this.renderPresets()
@@ -967,14 +1030,78 @@ export default class FiltersPopover extends LitElement {
         `
     }
 
-    renderGroups(){
+    renderGroups({all}={}){
         let groups = [...this.groups]
         let single = groups.length == 1
         let i = 0
         return groups.map(([name, filters])=>html`
-            ${single?'':html`<div class="group">${name}</div>`}
+            ${single ? (all ? html`<div class="group">All filters</div>` : '') : html`<div class="group">${name}</div>`}
             ${filters.map(f=>this.renderItem(f, {index: i++}))}
         `)
+    }
+
+    /*
+        Quick filters: chips for the short ones (see the top of this file). Picks queue like the rest.
+    */
+    get quickFilters(){
+        let want = this.filters.opts?.quick
+        if( !want ) return []
+        let max = this.filters.opts.quickMax || 8
+        let fits = filter=>{
+            if( filter.attrs.quick === false || filter.attrs.show === false || filter.isCustomView || !filter.attrs.values ) return false
+            let values = this.quickValues(filter)
+            return values.length > 1 && values.length <= max && !values.some(v=>v.menu || v.selections)
+        }
+        let list = Array.isArray(want) ? want.map(key=>this.filters.get(key)).filter(Boolean) : this.visibleFilters
+        return list.filter(fits)
+    }
+
+    quickValues(filter){
+        return filter.values.filter(v=>v && typeof v == 'object')
+    }
+
+    // what's picked, as plain values (multi: a list; "unset" is null)
+    quickPicked(filter){
+        let value = filter.value
+        if( filter.isMulti ) return [].concat(value ?? []).map(v=>v?.val ?? v).filter(v=>v != null)
+        return value?.val ?? value ?? null
+    }
+
+    isQuickOn(filter, v){
+        let picked = this.quickPicked(filter)
+        if( filter.isMulti ) return v.val == null ? !picked.length : picked.includes(v.val)
+        return v.val == picked
+    }
+
+    // single: picks that one; multi: toggles it ("Any" and the like clear it)
+    pickQuick(filter, v){
+        if( filter.isMulti && v.val != null ){
+            let current = [].concat(filter.value ?? []).filter(x=>x != null)
+            let has = current.some(x=>(x?.val ?? x) == v.val)
+            let next = has ? current.filter(x=>(x?.val ?? x) != v.val) : [...current, v.val]
+            filter.value = next.length ? next : null
+        }else
+            filter.value = v.val
+        delete this.menus[filter.key] // (its menu shows the new value when drilled into)
+        this.requestUpdate()
+    }
+
+    renderQuick(){
+        let filters = this.quickFilters
+        if( !filters.length ) return ''
+        return html`<div class="quick">${filters.map(filter=>html`
+            <div class="quick-filter">
+                <div class="quick-label">${filter.label}${filter.isMulti?html`<span> · pick any</span>`:''}</div>
+                <div class="chips" role="group" aria-label=${filter.label}>
+                    ${this.quickValues(filter).map(v=>{
+                        let on = this.isQuickOn(filter, v)
+                        return html`<button class="chip" ?on=${on} aria-pressed=${on?'true':'false'}
+                            title=${v.description || ''} @click=${()=>this.pickQuick(filter, v)}
+                            >${filter.isMulti && on && v.val != null ? html`<b-icon name="check"></b-icon>` : ''}${v.label}</button>`
+                    })}
+                </div>
+            </div>
+        `)}</div>`
     }
 
     renderItem(filter, {label, index}={}){

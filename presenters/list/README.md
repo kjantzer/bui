@@ -287,6 +287,23 @@ const filters = {
 
 When the overflow is activated, only "active" filters are shown in the toolbar. If you wish to keep certain filters in the toolbar at all times, add `show: true` to the desired filters
 
+### Quick filters
+Opt in per list to show the short filters' choices as chips at the top of the filters panel, so most changes are one tap (handy on phones). The full list of filters is still below them, for drilling into the rest (long lists, "Not", custom views).
+
+```js
+const filters = {
+    options: {
+        quick: true,                 // every filter that qualifies
+        // quick: ['role', 'status'], // or just these, in this order
+        quickMax: 8                  // (default) the most values a filter can have to show as chips
+    },
+    role: {values: [...]},
+    notes: {view: 'input', quick: false} // (`quick: false` leaves a filter out)
+}
+```
+
+A filter qualifies when its `values` are a plain list (no submenus or `selections`) of at most `quickMax`, and it has no custom `view`. Single filters pick one chip; multi filters toggle theirs (an unset value like "Any" clears them). Picks are queued like the rest of the panel: the list updates on Apply.
+
 ### Presets
 You can create predefined presets that will apply multiple filters at once. The `filters` defined for a preset are expected to be the same format as what `list.filters.value()` returns (or what `list.filters.reset()` expects).
 
