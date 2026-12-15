@@ -104,7 +104,7 @@ const filters = {
         width: '160px', // exact width of menu
         multi: false, // can more than one value be selected?
         db: false, // true will make the filterBy happen on server instead
-        show: null, // set to false to hide; also see "overflow panel"
+        show: null, // set to false to hide; also see "filters panel"
         neverReset: false, // can only be reset deliberately; not with global reset()
         summarize: false, // true or function to show number of values selected instead of labels
         onFirstLoad: async (list, filter)=>{
@@ -257,10 +257,8 @@ class CustomFilterView extends HTMLElement {
 
     // OPTIONAL
     set value(val){
-        // the view will be opened in a popover and can close 
-        // by using the magic 'close' function (added to view by the filter)
-        // closing will apply the filter
-        this.close()
+        // set the filter as the value changes (the list updates when the filters are applied)
+        this.filter.value = val
     }
 
     // OPTIONAL
@@ -270,39 +268,28 @@ class CustomFilterView extends HTMLElement {
 }
 ```
 
-### Overflow Panel
-When there are lots of filters, an "overflow" panel view becomes available. You can choose to disable this or change the threshold of when the panel is activated
+### Filters panel
+The filters btn (or `f`) opens the list's filters:
+
+- **beside the list** when it's wide enough and has 5 or more filters (it opens again next time if left open)
+- **over the list**, under the btn, when it's narrower or has fewer
+- **a sheet** from the bottom on phones
+
+Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back. Filters with a few values open in place (and stay open, per browser, until closed), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
 
 ```js
 const filters = {
     options: {
-        overflowThreshold: 8, // defaults
-        overflowThresholdMobile: 3,
-        overflow: false // enable/disable overflow all together
-        // always shows filters in bar unless `show:false` set on a filter
-        overflowDefaultShowAll: true
-    }
-}
-```
-
-When the overflow is activated, only "active" filters are shown in the toolbar. If you wish to keep certain filters in the toolbar at all times, add `show: true` to the desired filters
-
-### Quick filters
-Opt in per list to show the short filters' choices as chips at the top of the filters panel, so most changes are one tap (handy on phones). The full list of filters is still below them, for drilling into the rest (long lists, "Not", custom views).
-
-```js
-const filters = {
-    options: {
-        quick: true,                 // every filter that qualifies
-        // quick: ['role', 'status'], // or just these, in this order
-        quickMax: 8                  // (default) the most values a filter can have to show as chips
+        groups: ['Event', 'Dates'], // optional, the headings' order (default: the order they first appear)
+        pins: true                  // filters with `show: true` start out pinned to the toolbar
     },
-    role: {values: [...]},
-    notes: {view: 'input', quick: false} // (`quick: false` leaves a filter out)
+    status: {label: 'Status', group: 'Event', values: [...]},
+    created: {label: 'Created', group: 'Dates', view: 'date'},
+    internal: {show: false} // never listed
 }
 ```
 
-A filter qualifies when its `values` are a plain list (no submenus or `selections`) of at most `quickMax`, and it has no custom `view`. Single filters pick one chip; multi filters toggle theirs (an unset value like "Any" clears them). Picks are queued like the rest of the panel: the list updates on Apply.
+A value can have `selections`: two (ex: `['Is', 'Not']`) show a "not" btn, three or more a row of choices.
 
 ### Presets
 You can create predefined presets that will apply multiple filters at once. The `filters` defined for a preset are expected to be the same format as what `list.filters.value()` returns (or what `list.filters.reset()` expects).
@@ -319,7 +306,7 @@ const filters = {
 }
 ```
 
-Fiters are only availble when the overflow threshold is met. Adjust the threshold if needed. Or if you want to disable presets, do so in `options`:
+They show under "Saved Filters" in the filters panel. To disable presets, do so in `options`:
 
 ```js
 const filters = {
@@ -709,7 +696,6 @@ Filters and Sorts emit events when changed:
 
 ```js
 list.filters.on('change', changes=>{})
-list.filters.on('change-queue', changes=>{})
 list.sorts.on('change', selectedSorts=>{})
 list.dataSource.on('changed', ()=>{})
 ```
@@ -746,7 +732,7 @@ returns array of selected models (see list.selection)
 `list.currentModelsOrAll`  
 returns selected models, or all (if none selected)
 
-`list.filters.reset(filterVals={}, {stopQueuing=true, silent=false})`  
+`list.filters.reset(filterVals={}, {silent=false})`  
 reset filters to default or given values
 
 `list.filters.update(filterVals)`  

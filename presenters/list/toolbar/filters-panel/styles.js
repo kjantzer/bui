@@ -1,0 +1,295 @@
+import {css} from 'lit'
+
+export default css`
+    :host {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        position: relative;
+        background: var(--theme-bgd);
+        color: var(--theme-text);
+        overflow: hidden;
+    }
+
+    /* beside the list */
+    :host([mode="dock"]) {
+        width: 320px;
+        border-right: solid 1px var(--theme-bgd-accent);
+    }
+
+    /* over the list, under the filters btn */
+    :host([mode="float"]) {
+        width: min(340px, 94vw);
+        max-height: min(640px, 78vh);
+    }
+
+    :host([mode="float"][paged]) { height: min(560px, 78vh); }
+
+    :host([mode="sheet"]) {
+        height: 100%;
+        --filter-row: 2.75rem;
+    }
+
+    /* the filters and a filter's own page: the page slides over (and follows a swipe back) */
+    .stack {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+        overflow: hidden;
+    }
+
+    .stack > section {
+        grid-area: 1 / 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        background: var(--theme-bgd);
+        transition: transform 220ms cubic-bezier(.2, .8, .2, 1);
+    }
+
+    /* (shown right away, so it can be focused; hidden once it has slid out) */
+    .stack:not([paged]) > .page,
+    .stack[paged] > .main {
+        transition: transform 220ms cubic-bezier(.2, .8, .2, 1), visibility 0s 220ms;
+    }
+
+    .stack > .page {
+        transform: translateX(100%);
+        visibility: hidden;
+        z-index: 2;
+    }
+
+    .stack[paged] > .page { transform: none; visibility: visible; }
+    .stack[paged] > .main { transform: translateX(-20%); visibility: hidden; }
+    .stack[dragging] > section:is(.page, .main) { transition: none; visibility: visible; }
+
+    @media (prefers-reduced-motion: reduce) {
+        .stack > section.page, .stack > section.main { transition: none; }
+    }
+
+    header {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: .15rem;
+        min-height: 2.9rem;
+        padding: .25rem .4rem .25rem 1rem;
+    }
+
+    :host([mode="sheet"]) .top { padding-top: 1rem; } /* (room for the sheet's handle) */
+
+    header .title { flex: 1; min-width: 0; }
+
+    /* a filter's page: its name goes back */
+    .page > header {
+        min-height: 2.4rem;
+        padding: 0 .4rem .25rem;
+        border-bottom: solid 1px var(--theme-bgd-accent);
+    }
+
+    .back {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: .35rem;
+        min-height: var(--filter-row, 2rem);
+        padding-right: .6rem;
+        border-radius: .5rem;
+    }
+
+    .back b-icon { flex-shrink: 0; --size: 1.35rem; color: var(--theme-text-accent); }
+    .back b-text { min-width: 0; }
+
+    @media (hover) { .back:hover { background: var(--theme-bgd-accent); } }
+
+    header b-btn[active] { color: var(--theme); }
+
+    .find { margin: 0 .75rem .5rem; flex-shrink: 0; }
+
+    .scroll {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding-bottom: .75rem;
+        overscroll-behavior: contain;
+    }
+
+    .page-body {
+        outline: none;
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .page-body > * { width: 100% !important; max-width: none !important; }
+
+    /* which saved filters are on */
+    .saved {
+        display: flex;
+        align-items: center;
+        gap: .6rem;
+        width: calc(100% - .8rem);
+        margin: 0 .4rem .25rem;
+        padding: .45rem .6rem;
+        border-radius: .5rem;
+    }
+
+    .saved > b-icon, .chev { color: var(--theme-text-accent); flex-shrink: 0; }
+
+    .changed-tag { color: var(--orange-700, #c2410c); }
+
+    /* a filter: its name, with what's picked under it (unless its values are showing) */
+    .filter {
+        margin: 1px .4rem;
+        border-radius: .5rem;
+    }
+
+    .filter > .head {
+        display: flex;
+        align-items: center;
+        border-radius: .5rem;
+        padding-right: .25rem;
+    }
+
+    .filter > .head > .open {
+        flex: 1;
+        min-width: 0;
+        min-height: var(--filter-row, 2.1rem);
+        display: flex;
+        align-items: center;
+        gap: .4rem;
+        padding: .35rem .35rem .35rem .6rem;
+        border-radius: .5rem;
+    }
+
+    @media (hover) {
+        .filter > .head:hover, .saved:hover { background: var(--theme-bgd-accent); }
+    }
+
+    .filter[active] .name { font-weight: 600; }
+
+    .filter .value {
+        color: var(--theme);
+        font-size: .85rem;
+        line-height: 1.35;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+    }
+
+    .filter .value .selection[not] { color: var(--orange-700, #c2410c); font-weight: 600; }
+
+    .filter .act {
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        width: 1.7rem;
+        height: 1.7rem;
+        border-radius: 50%;
+        color: var(--theme-text-accent);
+    }
+
+    .filter .act b-icon { --size: 1rem; }
+
+    @media (hover) {
+        .act:hover { background: var(--theme-bgd-accent2); color: var(--theme-text); }
+        .head:not(:hover):not(:focus-within) .pin:not([on]) { display: none; }
+    }
+
+    @media (hover: none) { .pin:not([on]) { display: none; } }
+
+    .chev { --size: 1.15rem; transition: transform 160ms; }
+    .filter[open] .chev { transform: rotate(90deg); }
+
+    /* (open in place: lined up under its name) */
+    .filter > .inline { padding-bottom: .4rem; }
+
+    /* changed, not applied yet */
+    .dot {
+        flex-shrink: 0;
+        display: inline-block;
+        width: .45rem;
+        height: .45rem;
+        border-radius: 50%;
+        background: var(--orange, #f59e0b);
+    }
+
+    /* (phones; elsewhere the header has Cancel and Apply) */
+    footer {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        gap: .5rem;
+        padding: .6rem .75rem;
+        padding-bottom: calc(.6rem + env(safe-area-inset-bottom, 0px));
+        border-top: solid 1px var(--theme-bgd-accent);
+        background: var(--theme-bgd);
+    }
+
+    footer .apply { flex: 1; }
+    .top .apply { margin: 0 .35rem 0 .15rem; }
+    footer b-btn { --b-btn-height: 2.75rem; }
+
+    b-list-filters-saved { display: none; }
+
+    /*
+        Saved filters, and history
+    */
+    .status {
+        margin: .6rem .75rem .25rem;
+        padding: .6rem .75rem;
+        border-radius: .6rem;
+        background: var(--theme-bgd-accent);
+        font-size: .9rem;
+        line-height: 1.4;
+    }
+
+    .status[active] { background: color-mix(in srgb, var(--theme) 14%, transparent); }
+    .status[changed] { background: color-mix(in srgb, var(--orange, #f59e0b) 14%, transparent); }
+    .status .btns { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .5rem; }
+
+    .preset {
+        display: flex;
+        align-items: center;
+        gap: .3rem;
+        margin: 1px .4rem;
+        padding-right: .25rem;
+        border-radius: .5rem;
+        min-height: var(--filter-row, 2.2rem);
+    }
+
+    .preset > .pick { flex: 1; min-width: 0; display: flex; align-items: center; padding: .4rem 0 .4rem .6rem; border-radius: .5rem; }
+    .preset[active] { background: color-mix(in srgb, var(--theme) 14%, transparent); }
+    .preset[active] .name { font-weight: 600; }
+    .preset .name { display: flex; align-items: center; gap: .35rem; overflow-wrap: anywhere; }
+    .preset > b-icon { --size: 1rem; color: var(--theme-text-accent); flex-shrink: 0; }
+    .preset { position: relative; }
+    .preset .handle { position: absolute; left: -.3rem; cursor: grab; }
+
+    /* (over the end of the row, so names get the full width) */
+    .preset .acts { display: flex; align-items: center; }
+
+    @media (hover) {
+        .preset .acts {
+            position: absolute;
+            right: .25rem;
+            border-radius: 2em;
+            background: var(--theme-bgd-accent);
+        }
+    }
+    .preset.sortable-ghost { opacity: .4; }
+
+    @media (hover) {
+        .preset:not([active]):hover { background: var(--theme-bgd-accent); }
+        .preset:not(:hover):not(:focus-within) :is(.handle, .acts) { opacity: 0; }
+    }
+
+    .history .pair { margin-right: .6em; }
+    .history .pair-label { color: var(--theme-text-accent); font-size: .85em; white-space: nowrap; }
+    .history .sub { overflow: visible; }
+`

@@ -1,11 +1,13 @@
 /*
-    An active list filter in the toolbar: "Label: value"
+    An active list filter in the toolbar: its label and what's picked (the first two, then "+3")
 
     Click to change it (emits `open-filter`; see ./filters-view.js), ✕ to clear it
-    A pinned filter that isn't applied shows just its label (outlined)
+    A pinned filter that isn't applied shows just its label (dashed)
 */
 import { LitElement, html, css } from 'lit'
-import {unsafeHTML} from 'lit/directives/unsafe-html.js'
+import {renderPicked} from './filter-view/selections'
+
+const MAX_SHOWN = 2
 
 customElements.define('b-list-filter-chip', class extends LitElement{
 
@@ -18,8 +20,9 @@ customElements.define('b-list-filter-chip', class extends LitElement{
             display: inline-flex;
             align-items: center;
             max-width: 22rem;
-            border-radius: 2em;
-            background: color-mix(in srgb, var(--theme) 14%, transparent);
+            min-height: 2.1em;
+            border-radius: .6em;
+            box-shadow: inset 0 0 0 1px rgba(var(--theme-text-rgb), .2);
             color: var(--theme-text);
             font-size: .9em;
             line-height: 1.2;
@@ -28,22 +31,28 @@ customElements.define('b-list-filter-chip', class extends LitElement{
         }
 
         @media (hover) {
-            :host(:hover) {
-                background: color-mix(in srgb, var(--theme) 22%, transparent);
-            }
+            :host(:hover) { background: var(--theme-bgd-accent); }
+        }
+
+        /* its page is open in the filters panel */
+        :host([open]) {
+            background: color-mix(in srgb, var(--theme) 12%, transparent);
+            box-shadow: inset 0 0 0 1px var(--theme);
         }
 
         .text {
-            padding: .3em .2em .3em .75em;
+            padding: .35em .1em .35em .7em;
             min-width: 0;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        .value {
-            font-weight: 600;
-        }
+        .label { color: rgba(var(--theme-text-rgb), .6); margin-right: .25em; }
+        .value { font-weight: 600; }
+        .selection { font-weight: 400; }
+        .selection[not] { font-weight: 600; color: var(--orange-700, #c2410c); }
+        .more { color: var(--theme-text-accent); font-weight: 600; }
 
         .clear {
             flex-shrink: 0;
@@ -51,7 +60,7 @@ customElements.define('b-list-filter-chip', class extends LitElement{
             place-items: center;
             width: 1.6em;
             height: 1.6em;
-            margin-right: .15em;
+            margin-right: .2em;
             border-radius: 50%;
             color: var(--theme-text-accent);
         }
@@ -68,22 +77,14 @@ customElements.define('b-list-filter-chip', class extends LitElement{
         }
 
         /* pinned, not applied */
-        :host([inactive]) {
-            background: none;
-            box-shadow: inset 0 0 0 1px var(--theme-bgd-accent2);
-            color: var(--theme-text-accent);
+        :host([inactive]:not([open])) {
+            box-shadow: none;
+            outline: dashed 1px rgba(var(--theme-text-rgb), .25);
+            outline-offset: -1px;
         }
 
-        @media (hover) {
-            :host([inactive]:hover) {
-                background: var(--theme-bgd-accent);
-                color: var(--theme-text);
-            }
-        }
-
-        :host([inactive]) .text {
-            padding-right: .75em;
-        }
+        :host([inactive]) .text { padding-right: .7em; }
+        :host([inactive]) .label { margin: 0; }
     `
 
     connectedCallback(){
@@ -116,12 +117,13 @@ customElements.define('b-list-filter-chip', class extends LitElement{
 
     render(){
         if( !this.filter.isActive ) return html`
-            <span class="text" @click=${this.open}>${this.filter.label}</span>
+            <span class="text" @click=${this.open}><span class="label">${this.filter.label}</span></span>
         `
 
         return html`
         <span class="text" title=${this.filter.label+': '+stripTags(this.filter.valueLabel)} @click=${this.open}>
-            ${this.filter.label}: <span class="value">${unsafeHTML(String(this.filter.valueLabel ?? ''))}</span>
+            <span class="label">${this.filter.label}</span>
+            <span class="value">${renderPicked(this.filter, {max: MAX_SHOWN})}</span>
         </span>
         <span class="clear" title="Clear" @click=${this.clear}><b-icon name="close"></b-icon></span>
     `}

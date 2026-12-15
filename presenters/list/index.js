@@ -24,7 +24,6 @@ customElements.define('b-list', class extends LitElement {
         super()
 
         this.onKeydown = this.onKeydown.bind(this)
-        this.onKeyup = this.onKeyup.bind(this)
         this.createRow = this.createRow.bind(this)
         this.createEmptyElement = this.createEmptyElement.bind(this)
         this.createDivider = this.createDivider.bind(this)
@@ -156,10 +155,11 @@ customElements.define('b-list', class extends LitElement {
         [part="toolbar"] { grid-area: toolbar; }
         [part="header"] { grid-area: header; }
         [part="footer"] { grid-area: footer; }
-        [part="sidebar left"] { grid-area: sidebarleft; }
+        .left { grid-area: sidebarleft; display: flex; min-height: 0; }
+        .filters-dock { display: flex; min-height: 0; } /* (see ./toolbar/filters-panel) */
         [part="sidebar right"] { grid-area: sidebarright; }
 
-        :host([minimized]) > :is(slot, b-infinite-list, b-panels) {
+        :host([minimized]) > :is(slot, .left, b-infinite-list, b-panels) {
             display: none;
         }
 
@@ -364,17 +364,6 @@ customElements.define('b-list', class extends LitElement {
             grid-column: 1/-1;
         }
 
-        /* .queuing-overlay {
-            display: none;
-            background: rgba(255,255,255,.8);
-            color: #888;
-            z-index: 1000;
-        }
-
-        :host([queuing]) .queuing-overlay {
-            display: flex;
-        } */
-
         :host([toolbar="bottom"]) {
             grid-template-rows: auto 1fr auto auto;
         }
@@ -458,14 +447,16 @@ customElements.define('b-list', class extends LitElement {
             <slot name="toolbar:refresh" slot="refresh-btn">
                 <b-btn clear lg pill icon="refresh" @click=${this.refresh} ?hidden=${this.listOptions?.refreshBtn===false}></b-btn>
             </slot>
-            <!-- <b-label slot="after" class="queuing-label">Queuing filters, release to apply</b-label> -->
             <b-list-selection-bar part="selectionbar">
                 <slot name="actions:left" slot="left"></slot>
                 <slot name="actions:right" slot="right"></slot>
             </b-list-selection-bar>
         </b-list-toolbar>
 
-        <slot part="sidebar left" name="sidebar:left"></slot>
+        <div class="left">
+            <div class="filters-dock"></div>
+            <slot part="sidebar left" name="sidebar:left"></slot>
+        </div>
 
         <slot name="header" part="header"></slot>
 
@@ -500,7 +491,6 @@ customElements.define('b-list', class extends LitElement {
         super.connectedCallback()
 
         window.addEventListener('keydown', this.onKeydown, true)
-        window.addEventListener('keyup', this.onKeyup, true)
 
         let host = this.getRootNode().host
 
@@ -514,7 +504,6 @@ customElements.define('b-list', class extends LitElement {
         super.disconnectedCallback()
 
         window.removeEventListener('keydown', this.onKeydown, true)
-        window.removeEventListener('keyup', this.onKeyup, true)
 
         if( this.host && this.host.list == this )
             delete this.host
@@ -563,8 +552,7 @@ customElements.define('b-list', class extends LitElement {
             if( (e.key == 'f' || e.key == 'F')
             && !e.ctrlKey && !e.metaKey // ignore if extra keys pressed
             ){
-                let queue = e?.metaKey || e?.ctrlKey || e?.shiftKey
-                this.showFilterSelection({queue})
+                this.showFilterSelection()
             }
 
             if( (e.key == 'c' || e.key == 'C')
@@ -572,9 +560,9 @@ customElements.define('b-list', class extends LitElement {
             ){
 
                 if( e.key == 'C')
-                    this.showFilterSelection({queue:true})
+                    this.showFilterSelection()
 
-                this.filters.reset({}, {stopQueuing: e.key!='C'})
+                this.filters.reset()
             }
 
             if( e.key == 'g'
@@ -642,10 +630,6 @@ customElements.define('b-list', class extends LitElement {
                 })
             }
         }
-        // if( e.target !== document.body ) return
-        // if( !e.metaKey && !e.ctrlKey ) return
-        // console.log('here');
-        // this.queuing = true
     }
 
      // traverse up the DOM to see if this list is in the activeElement
@@ -665,21 +649,6 @@ customElements.define('b-list', class extends LitElement {
         })
     }
 
-    onKeyup(e){
-        // why was I doing this?
-        // if( this.queuing && !this.filters.queuedChanges )
-        //     this.queuing =  false
-    }
-
-    get queuing(){ return this.filters && this.filters.queuing }
-    set queuing(doQueue){
-        if( !this.filters ) return
-
-        this.filters.queuing = doQueue
-
-        doQueue ? this.setAttribute('queuing', '') : this.removeAttribute('queuing')
-    }
-
     get rowElement(){ return this.getAttribute('row') || ''}
     get groupByRowElement(){ return this.getAttribute('groupByRow') || ''}
     get emptyElement(){ return this.getAttribute('empty') || 'b-empty-state'}
@@ -690,6 +659,11 @@ customElements.define('b-list', class extends LitElement {
 
     get list(){
         return this.shadowRoot.querySelector('b-infinite-list')
+    }
+
+    // where the filters panel goes when there's room for it (see ./toolbar/filters-panel)
+    get filtersDock(){
+        return this.shadowRoot.querySelector('.filters-dock')
     }
 
     createRow(model, {prevModel, nextModel}){

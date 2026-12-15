@@ -1,6 +1,3 @@
-import Menu from '../../menu'
-import Dialog from '../../dialog'
-import Popover from '../../popover'
 import {titleize} from '../../../util/string'
 import pick from '../../../util/pick'
 import CollMap from '../../../util/collmap'
@@ -24,6 +21,7 @@ const CustomViews = {
 }
 
 const YesSelections = ['has', 'yes', 'is', 'any']
+const NotSelection = /^(is |has )?(not|no|without|exclude)\b/i
 
 // do NOT include 0 or false as unset values
 const unsetValues = [undefined, null, '']
@@ -47,16 +45,97 @@ const defaultFilterby = (model, val, key) => {
         return val == (model.get ? model.get(key) : model[key])
 };
 
+const clone = val=>val === undefined ? undefined : JSON.parse(JSON.stringify(val))
+const isSame = (a, b)=>JSON.stringify(a ?? null) == JSON.stringify(b ?? null)
+
 export default class Filters extends Map {
 
     get _storeKey(){ return 'b-list:'+this.key+':filters' }
 
-    reset(values={}, {stopQueuing=true, silent=false}={}){
-        this.queuedChanges = null
-        
-        if( stopQueuing )
-            this.queuing = false
+    /*
+        Drafts: a copy to edit, then apply all at once (ex: the filters panel), so the list, its toolbar, and anything
+        it fetches only ever see the filters that are applied
 
+        ```js
+        let draft = filters.createDraft()
+        draft.value('status', 'Done')
+        draft.changes // {status: 'Done'}
+        draft.applyToSource() // one `change` on `filters` (or draft.revert())
+        ```
+    */
+    createDraft(){
+        let draft = new Filters()
+        draft.source = this
+        draft.key = this.key
+        draft.list = this.list
+        draft.syncFromSource()
+        return draft
+    }
+
+    get isDraft(){ return !!this.source }
+
+    // picks up what changed in the applied filters (ex: one cleared from the toolbar); other edits are kept
+    syncFromSource(){
+        let defs = this.source.__lastFilters || {}
+        if( defs != this.__lastFilters ){
+            this.use(defs)
+            this.__synced = null // (different filters: start over)
+        }
+
+        let applied = clone(this.source.value())
+        let prev = this.__synced
+        let keys = this.map((f, key)=>key).filter(key=>!prev || !isSame(applied[key], prev[key]))
+
+        this.__synced = applied
+        this.__setRaw(keys, applied)
+
+        this.__base ||= {}
+        keys.forEach(key=>this.__base[key] = clone(applied[key]))
+    }
+
+    // what's different from the applied filters ({key: value}, null when unset)
+    get changes(){
+        let value = this.value()
+        let changes = {}
+        this.forEach((f, key)=>{
+            if( !isSame(value[key], this.__base?.[key]) ) changes[key] = clone(value[key]) ?? null
+        })
+        return changes
+    }
+
+    applyToSource(){
+        let changes = this.changes
+        if( !Object.keys(changes).length ) return false
+        for( let key in changes ) this.__base[key] = clone(changes[key]) ?? undefined
+        this.source.update(changes)
+        return true
+    }
+
+    revert(){
+        this.__setRaw(Object.keys(this.changes), this.__base)
+    }
+
+    // (as is, not checked against the filters' values: they may not be loaded yet)
+    __setRaw(keys, values){
+        if( !keys.length ) return
+        let current = this.value() && this.__value // (reads the defaults the first time)
+
+        keys.forEach(key=>{
+            if( values[key] === undefined ) delete current[key]
+            else current[key] = clone(values[key])
+        })
+
+        keys.forEach(key=>{
+            let filter = this.get(key)
+            if( !filter ) return
+            if( filter.isCustomView && filter.customView ) filter.customView.value = current[key]
+            filter.emit('change', this.value(key))
+        })
+
+        this.emit('change', Object.fromEntries(keys.map(key=>[key, current[key]])))
+    }
+
+    reset(values={}, {silent=false}={}){
         let resetData = {}
         this.map(filter=>{
             resetData[filter.key] = values[filter.key] !== undefined 
@@ -94,7 +173,7 @@ export default class Filters extends Map {
     value(key, val, opts={}){
         // first time getting value, get it from local storage
         if( this.__value === undefined ){
-            this.__value = this.key && JSON.parse(localStorage.getItem(this._storeKey)) || {}
+            this.__value = this.key && !this.isDraft && JSON.parse(localStorage.getItem(this._storeKey)) || {}
 
             // set default values if something under than falsey
             this.forEach(filter=>{
@@ -144,7 +223,7 @@ export default class Filters extends Map {
                 }
             }
             
-            if( this.key )
+            if( this.key && !this.isDraft )
                 localStorage.setItem(this._storeKey, JSON.stringify(this.__value))
 
             if( didChange.length > 0 ){
@@ -156,16 +235,10 @@ export default class Filters extends Map {
                     filter.emit('change', this.value(k))
                 })
 
-                if( this.queuing ){
-                    this.queuedChanges = changes
-                    if( opts.silent !== true )
-                        this.emit('change-queue', changes)
-                }else if( opts.silent !== true )
+                if( opts.silent !== true )
                     this.emit('change', changes)
 
-                if( !this.queuing ){
-                    this._trackChangedFilters(changes)
-                }
+                this._trackChangedFilters(changes)
             }
 
         // GETTING (a key's value resolved, ex: a relative date range as its dates; all as saved, ex: for presets)
@@ -214,6 +287,7 @@ export default class Filters extends Map {
     }
 
     _trackChangedFilters(changes){
+        if( this.isDraft ) return // (once applied)
 
         let name = this.toString()
         let filters = this.value()
@@ -225,30 +299,6 @@ export default class Filters extends Map {
             filters,
             ts: new Date().getTime()
         })
-    }
-
-    get queuing(){return this.__queue || false }
-    set queuing(val){
-        this.__queue = Boolean(val)
-
-        if( !this.queuing && this.queuedChanges ){
-            this.emit('change', this.queuedChanges)
-            this._trackChangedFilters(this.queuedChanges)
-            this.queuedChanges = null
-        }
-    }
-
-    get queuedChanges(){ return this.__queuedChanges }
-    set queuedChanges(changes){
-        if( !changes ){
-            delete this.__queuedChanges
-            this.emit('queuing', false)
-            return
-        }
-
-        this.__queuedChanges = Object.assign((this.__queuedChanges || {}), changes)
-
-        this.emit('queuing', Object.keys(this.__queuedChanges).length )
     }
 
     use(filters){
@@ -290,8 +340,6 @@ export default class Filters extends Map {
         }
 
         this.opts = Object.assign({
-            overflowThreshold: 8,
-            overflowThresholdMobile: 3,
             presets: presets === false ? false : true
         }, options)
 
@@ -315,9 +363,11 @@ export default class Filters extends Map {
         if( didChangeCurrentValue ){
             this.__value = currentValue
             
-            if( this.key )
+            if( this.key && !this.isDraft )
                 localStorage.setItem(this._storeKey, JSON.stringify(this.__value))
-        }  
+        }
+
+        this.emit('use', filters)
     }
 
     map(fn){
@@ -394,14 +444,6 @@ export default class Filters extends Map {
 
     get showSearch(){
         return !!this.searchOptions.data && this.searchOptions.hideIcon!==true
-    }
-
-    get shouldUseOverflow(){
-        if( this.opts.overflow != undefined )
-            return this.opts.overflow
-
-        return this.size > this.opts.overflowThreshold
-        || ( device.isSmallDevice && this.size > this.opts.overflowThresholdMobile)
     }
 
     get shouldSearchTermOnDB(){ return this.searchOptions.db || this.searchOptions.data === 'db' }
@@ -691,130 +733,49 @@ export class Filter {
         return first ? first.val : null
     }
 
-    get valueLabel(){
+    // what's picked, for display: [{label, selection, not}] (`selection` only when it says something, ex: "Not")
+    get valueParts(){
         let val = this.value
-        
-        if( Array.isArray(val) )
-            val = val.map(v=>v.val||v)
-        else
-            val = val&&(val.val||val)
+        let part = (label, selection)=>{
+            if( YesSelections.includes(String(selection ?? '').toLowerCase()) ) selection = ''
+            return {label, selection, not: NotSelection.test(selection || '')}
+        }
 
-        // TODO: maybe support a "number" which will summarize if val length over?
-        if( val && val.length > 0 && this.attrs.summarize ){
-            if( typeof this.attrs.summarize == 'function' )
-                return this.attrs.summarize(val)
-            return val.length+' filters'
+        if( this.attrs.summarize ){
+            let vals = Array.isArray(val) ? val.map(v=>v?.val||v) : val && (val.val||val)
+            if( vals?.length > 0 )
+                return [part(typeof this.attrs.summarize == 'function' ? this.attrs.summarize(vals) : vals.length+' filters')]
         }
 
         if( this.isCustomView ){
             let view = this.customView
-            return view ? view.label : 'UNSUPORRTED'
+            if( !view ) return [part('UNSUPPORTED')]
+            return view.labels ? view.labels.map(d=>part(d.label, d.selection)) : [part(view.label)]
         }
 
-        let matchedVal = this.values.filter((v,i)=>{
-            if( typeof v == 'string' || v.divider || v.text || v.noDisplay || v.heading ) return false
-            // return v.val==val
+        let unset = v=>unsetValues.includes(v)
+        let same = (a, b)=>unset(a) || unset(b) ? unset(a) && unset(b) : a == b
+        let values = this.values.filter(v=>v && typeof v == 'object' && !v.divider && !v.text && !v.noDisplay && !v.heading)
+        let labelOf = v=>v.toolbarLabel || v.label || v.val
 
-            if( !Array.isArray(val) ){
-                if( v.val==val ){
-                    Object.assign(v, this.value)
-                    return true
-                }
-                return false
-            }
+        if( Array.isArray(val) ){
+            let set = values.find(v=>Array.isArray(v.val) && JSON.stringify(v.val) == JSON.stringify(val)) // (one value for several)
+            if( set ) return [part(labelOf(set))]
+        }
 
-            let matchedIndex = val.indexOf(v.val)
-
-            if( matchedIndex > -1 ){
-                
-                let mergeData = this.value[matchedIndex]
-                
-                if( mergeData && typeof mergeData == 'object' ){
-                    Object.assign(v, mergeData)
-                }
-
-                return true
-            }
-            
-            return false
+        return (Array.isArray(val) ? val : [val]).map(entry=>{
+            let key = entry && typeof entry == 'object' ? entry.val : entry
+            let v = values.find(v=>same(v.val, key))
+            return part(v ? labelOf(v) : String(key), entry?.selection)
         })
-
-        let showSelection = selection=>{
-            return YesSelections.includes(selection?.toLowerCase()) ? '' : selection
-        }
-
-        if( matchedVal&&matchedVal.length>0 )
-            return matchedVal.map(f=>{
-                return [showSelection(f.selection), f.toolbarLabel||f.label||f.val].filter(s=>s).join(' ')
-            }).join(', ')
-        
-        if( Array.isArray(val) )
-            return this.value.map(v=>{
-                return [showSelection(v.selection), v.val].filter(s=>s).join(' ')
-            }).join(', ')
-
-        return String(val)
     }
 
-    async showMenu(el, opts={}){
-
-        if( this.isCustomView  )
-            return this.showCustomView(el, opts)
-
-        if( this.attrs.onFirstLoad ){
-            el.spin = true
-            await this.attrs.onFirstLoad.call(this.parent.list, this)
-            el.spin = false
-        }
-            
-        let values = this.values
-
-        
-        values.forEach(value=>{
-
-            if( value && value.menu ){
-                value.menuOpts = {
-                    ...(value.menuOpts||{}), 
-                    popover: {overflowBoundry: 'window'}
-                }
-            }
-        })
-        
-
-        let selected = await new Menu(values, {
-            selected: this.value,
-            multiple: this.isMulti,
-            search: this.attrs.search ? this.attrs.search : (values.length > 40 ? {
-                placeholder: `Search (${values.length})`,
-                showAll: false
-            } : 20),
-            width: this.attrs.width||null
-        }).popOver(el, Object.assign({
-            overflowBoundry: this.attrs.overflowBoundry || 'scrollParent',
-            maxHeight: this.attrs.maxHeight || '60vh',
-            align: this.attrs.align || 'bottom',
-            adjustForMobile: {
-                title: this.label,
-                anchor: 'top',
-                type: 'actionsheet'
-            }
-        }, opts))
-
-        let oldVal = this.value
-
-        // TODO: support selected.menuSelected?
-
-        if( selected === false || selected.length == 0  ) return
-            // this.value = null
-        else if( selected.menuSelected )
-            this.value = selected.menuSelected.val
-        else if( Array.isArray(selected))
-            this.value = selected.map(s=>{
-                return s.selection ? {val: s.val, selection: s.selection} : s.val
-            })
-        else
-            this.value = selected.selection ? {val: selected.val, selection: selected.selection} : selected.val
+    // (ex: "Not Advance, Cover Art")
+    get valueLabel(){
+        return this.valueParts.map(d=>[d.selection, d.label].filter(s=>s).join(' ')).join(this.valueJoin)
     }
+
+    get valueJoin(){ return this.isCustomView && this.customView?.isAny ? ' or ' : ', ' }
 
     get customView(){
         if( !this._customView ){
@@ -822,45 +783,12 @@ export class Filter {
             let View = this.customViewClass
 
             if( View ){
-                View.prototype.close = function(){
-                    this.popOver&&this.popOver._close() // to trigger onClose
-                }
                 this._customView = new View((this.attrs.viewOpts||{}))
                 this._customView.filter = this
             }
         }
 
         return this._customView
-    }
-
-    async showCustomView(el, opts){
-
-        if( !this.customView )
-            return Dialog.warn({msg:`${this.key}: unsupported view`}).popOver(el)
-        
-        let onClose = _=>{
-            // let menu close before attempting to set value
-            // with larger datasets, a user can feel it lag for a split second
-            setTimeout(()=>{
-                this.value = this.customView.value
-                this.customView.didClose&&this.customView.didClose()
-            })
-        }
-        
-        // TODO: support `adjustForMobile`
-        new Popover(el, this.customView, Object.assign({
-            width: this.attrs.width||null,
-            maxHeight: this.attrs.maxHeight || '60vh',
-            align: this.attrs.align || 'bottom',
-            // adjustForMobile: true
-
-            onClose: onClose,
-            onKeydown: (...args)=>{
-                if( this.customView.onKeydown ){
-                    this.customView.onKeydown(...args)
-                }
-            }
-        }, opts))
     }
 
     filterData(data){

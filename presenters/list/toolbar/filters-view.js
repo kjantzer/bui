@@ -1,29 +1,30 @@
 import { LitElement, html, css } from 'lit'
 import {repeat} from 'lit/directives/repeat.js'
 import device from '../../../util/device'
-import './filter-btn'
-import './filter-saved-presets' // TODO: make this opt-in?
+import './filter-saved-presets'
 import Menu from '../../../presenters/menu'
-import FiltersPopover, {historyMenu, PRESETS} from './filters-popover'
+import FiltersPanel, {PRESETS} from './filters-panel'
 import './filter-chip'
 import '../../../elements/sortable'
 
 /*
     List filters in the toolbar
 
-    - Filters btn (with how many are on): opens every filter in a popover (a sheet on phones; see ./filters-popover.js)
-    - Saved Filters btn (desktop, when the list has saved presets): opens the popover to them
+    - Filters btn (with how many are on): opens (or closes) the filters panel: beside the list, over it, or a sheet
+      on phones (see ./filters-panel)
+    - Saved Filters btn (desktop, when the list has saved presets): opens the panel to them
     - pinned filters first, always shown (even when not applied); drag to reorder, right-click to unpin
-      (pinned per browser, see Filters.pinned; pin from the filters popover or by right-clicking a chip)
+      (pinned per browser, see Filters.pinned; pin from the filters panel or by right-clicking a chip)
     - a chip for each other active filter (click to change it, ✕ to clear it)
 
-    Keyboard: `f` opens the filters (changes apply when it's closed), `c` clears
+    Keyboard: `f` opens the filters, `c` clears
+
+    The chips show what's applied, not changes in the panel that aren't yet
 */
 customElements.define('b-list-filters', class extends LitElement{
 
     static get properties(){return {
-        count: {type: Number},
-        queuing: {type: Number}
+        panelOpen: {type: Boolean}
     }}
 
     constructor(){
@@ -31,6 +32,11 @@ customElements.define('b-list-filters', class extends LitElement{
         this.show = this.show.bind(this)
         this.hide = this.hide.bind(this)
         this.onFilterChange = this.onFilterChange.bind(this)
+        this.onPanel = open=>{
+            this.panelOpen = open
+            this.requestUpdate() // (the chip for the filter it's on)
+        }
+        this.onPresetsSaved = ()=>this.presetsEl?.coll.fetchSync?.()
     }
 
     static get styles(){return css`
@@ -71,7 +77,7 @@ customElements.define('b-list-filters', class extends LitElement{
             pointer-events: none;
         }
 
-        b-list-filter-btn, b-list-filter-chip, [noshrink] {
+        b-list-filter-chip, [noshrink] {
             flex-shrink: 0;
         }
 
@@ -95,6 +101,7 @@ customElements.define('b-list-filters', class extends LitElement{
             display: none;
         }
 
+        .filters-btn[active],
         .presets-btn[active] {
             color: var(--theme);
         }
@@ -102,7 +109,6 @@ customElements.define('b-list-filters', class extends LitElement{
         /* small: just the filters btn (and its count); the sheet shows the active filters and quick ones */
         @container (max-width: 599px) {
             b-list-filter-chip,
-            b-list-filter-btn,
             .presets-btn {
                 display: none;
             }
@@ -123,7 +129,8 @@ customElements.define('b-list-filters', class extends LitElement{
 
 
         <span class="filters" ?hidden=${this.filters.size==0}>
-            <b-btn icon="filter" clear lg pill class="filters-btn" @click=${()=>this.show()} tooltip="Filters (f)"></b-btn>
+            <b-btn icon="filter" clear lg pill class="filters-btn" ?active=${this.panelOpen}
+                @click=${this.toggle} tooltip="Filters (f)"></b-btn>
             ${this.filters.length?html`<span class="count">${this.filters.length}</span>`:''}
         </span>
 
@@ -171,7 +178,7 @@ customElements.define('b-list-filters', class extends LitElement{
     }
 
     renderChip(filter, {pinned}={}){return html`
-        <b-list-filter-chip .filter=${filter} ?pin=${pinned} @open-filter=${()=>this.show({filter: filter.key})}
+        <b-list-filter-chip .filter=${filter} ?pin=${pinned} ?open=${this.panelOpen && this.panel?.page == filter.key} @open-filter=${()=>this.show({filter: filter.key})}
             @contextmenu=${e=>this.chipMenu(e, filter)}></b-list-filter-chip>
     `}
 
@@ -197,34 +204,25 @@ customElements.define('b-list-filters', class extends LitElement{
         if( selected?.val == 'clear' ) filter.value = null
     }
 
-    get popover(){ return this.filters.__popover }
+    get panel(){ return this.filters.__panel }
 
-    // (changes are queued while it's open; see ./filters-popover.js)
     show({filter}={}){
-        FiltersPopover.open(this.filters, this.$$('.filters-btn') || this, {filter})
+        FiltersPanel.open(this.filters, this.$$('.filters-btn') || this, {filter})
     }
 
     hide(){
-        if( this.popover?.isOpen ) this.popover.close()
+        if( this.panel?.isOpen ) this.panel.close()
     }
 
     toggle(){
-        this.popover?.isOpen ? this.hide() : this.show()
+        this.panel?.isOpen && !this.panel.hidden ? this.hide() : this.show()
     }
 
-    applyQueuedFilters(){
-        this.filters.queuing = false
-    }
-
-    resetFilters(e){
-
-        if( e?.button == 2 ){
-            e.preventDefault()
-            e.stopPropagation()
-            this.show({queue:true})
-        }
-        
-        this.filters.reset({}, {stopQueuing: false})
+    // (the list has its size and filters by then)
+    firstUpdated(){
+        requestAnimationFrame(()=>{
+            if( this.isConnected ) FiltersPanel.restore(this.filters, this.$$('.filters-btn') || this)
+        })
     }
 
     connectedCallback(){
@@ -236,6 +234,9 @@ customElements.define('b-list-filters', class extends LitElement{
             this.filters.on('change', this.onFilterChange)
             this.filters.on('reset', this.onFilterChange)
             this.filters.on('pinned', this.onFilterChange)
+            this.filters.on('use', this.onFilterChange)
+            this.filters.on('panel', this.onPanel)
+            this.filters.on('presets-saved', this.onPresetsSaved)
         }
         
     }
@@ -249,29 +250,14 @@ customElements.define('b-list-filters', class extends LitElement{
             this.filters.off('change', this.onFilterChange)
             this.filters.off('reset', this.onFilterChange)
             this.filters.off('pinned', this.onFilterChange)
+            this.filters.off('use', this.onFilterChange)
+            this.filters.off('panel', this.onPanel)
+            this.filters.off('presets-saved', this.onPresetsSaved)
         }
     }
 
-    // onFilterQueuing(length){
-    //     this.queuing = length
-    // }
-
     onFilterChange(){
         this.requestUpdate()
-    }
-
-
-
-
-
-
-    async viewHistory(e){
-        let selected = await new Menu(historyMenu(this.filters), {
-            search: {placeholder: 'Filter history...'}
-        }).popOver(e.currentTarget, {width: '800px', overflowBoundry: 'window'})
-
-        if( selected )
-            this.filters.reset(selected.filters, {stopQueuing: false})
     }
 
 })

@@ -6,12 +6,12 @@ customElements.define('b-list-filter-view-slider', class extends LitElement{
         :host {
             display: grid;
             position:relative;
-            padding: .25em;
+            padding: .25em .5em .5em;
         }
 
         range-slider {
-            width: 100%;
-            margin: 1em 1.5em .5em 1.5em;
+            width: auto;
+            margin: 1em 1em .5em;
         }
     `}
 
@@ -32,12 +32,7 @@ customElements.define('b-list-filter-view-slider', class extends LitElement{
 
     render(){return html`
         
-        <b-btn text @click=${this.clearVal}>Clear</b-btn>
-
-        <b-hr></b-hr>
-
         <range-slider 
-            style="width:${this.opts.width}"
             @change=${this.onChange}
             ?range=${this.opts.range}
             min=${this.opts.min}
@@ -48,16 +43,10 @@ customElements.define('b-list-filter-view-slider', class extends LitElement{
         ></range-slider>
     `}
 
-    clearVal(){
-        this.value = null
-        
-        this.shadowRoot.querySelector('range-slider').reset()
-        this.close()
-    }
-
     onChange(e){
-        this.value = e.target.value
-        // this.close()
+        this.__value = e.target.value
+        this._committing = true
+        try{ this.filter.value = this.__value }finally{ this._committing = false }
     }
 
     get value(){
@@ -69,9 +58,10 @@ customElements.define('b-list-filter-view-slider', class extends LitElement{
     }
 
     set value(val){
-        // let oldVal = this.value
-        this.__value = val
-        // this.requestUpdate('value', oldVal)
+        if( this._committing ) return // (our own)
+        this.__value = val ?? null
+        if( this.__value === null ) this.shadowRoot?.querySelector('range-slider')?.reset()
+        this.requestUpdate()
     }
 
     get label(){

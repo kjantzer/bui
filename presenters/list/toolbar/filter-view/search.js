@@ -1,230 +1,348 @@
+/*
+    Lookup filter view: values found with a search (`url`, ex: a book), and/or typed in (`allowCreate`, ex: a tag)
+
+    viewOpts:
+    - url: search api (a string the term is added to, or `term=>url`)
+    - parseResult: an api row → `{label, toolbarLabel, description, val, data}` (see a SearchProfile)
+    - allowCreate: typed values can be added (the default without a `url`); `{termLength, label: term=>text}`
+    - allowBulkSearch: a pasted list of IDs finds and adds each one
+    - selections: how a value can be picked (default Is / Not), or `false`
+    - suggestions: common values to pick from, when they're typed in
+    - matchAny: the value that means "match any" (ex: 'OR'); shown as a Match all / Match any choice
+    - pair: typed as a name and an optional value, saved as `name: value` (ex: `{name: 'Trait', value: 'Value'}`)
+    - defaultMenu: shown before typing (values to pick, or `{text}` tips)
+    - placeholder, defaultLabel, extendResults(menu, term)
+*/
 import { LitElement, html, css } from 'lit'
-import Menu from '../../../menu'
 import isLitHTML from '../../../../helpers/lit/isLitHTML'
+import styles from './styles'
+import {renderValue, asHTML, plain} from './selections'
 
 customElements.define('b-list-filter-view-search', class extends LitElement{
 
-    static get styles(){return css`
+    static properties = {
+        term: {type: String},
+        results: {attribute: false},
+        loading: {type: Boolean},
+        message: {type: String}
+    }
+
+    static styles = [styles, css`
         :host {
-            display: block;
-            position:relative;
-            width: var(--width, 200px);
-            /* min-height: 300px; */
-            max-height: 70vh;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            flex: 1;
         }
-    `}
+
+        .top { padding: .6rem .75rem; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+
+        .scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: .75rem; }
+
+        .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+        .pair .search { padding: 0 .75rem; }
+
+        .match { display: flex; gap: .3rem; align-items: center; padding: 0 1rem .35rem; }
+
+        .chips { display: flex; flex-wrap: wrap; gap: .35rem; padding: .2rem 1rem .4rem; }
+
+        .add {
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            margin: 1px .4rem;
+            padding: .4rem .6rem;
+            border-radius: .5rem;
+        }
+
+        .add b-icon { color: var(--theme); }
+
+        @media (hover) {
+            .add:hover, .result:hover { background: var(--theme-bgd-accent); }
+        }
+
+        .result {
+            display: block;
+            margin: 1px .4rem;
+            padding: .35rem .6rem;
+            border-radius: .5rem;
+            min-height: var(--filter-row, 2rem);
+        }
+
+        .result[on] { opacity: .5; }
+    `]
 
     constructor(opts={}){
         super()
         this.opts = opts
+        this.term = ''
+        this.results = null
     }
 
-    render(){return html`
-        <slot></slot>
-    `}
+    get selections(){
+        return this.opts.selections === undefined ? ['Is', 'Not'] : this.opts.selections || null
+    }
 
-    onKeydown(e){
-        
-        if( e.key == 'Escape' ){
-            this.value = this.filter.value
-            this.close()
+    get canType(){ return !this.opts.url && this.opts.allowCreate !== false }
+
+    get matchAny(){ return this.opts.matchAny }
+
+    render(){
+        let values = this._values || (this._values = this._formatValues(this.filter?.value))
+        let shown = values.filter(d=>d.val != this.matchAny)
+        let term = this.term.trim()
+        let tooShort = term.length < (this.opts.allowCreate?.termLength || 1)
+        let defaults = (this.opts.defaultMenu || []).map(d=>typeof d == 'string' ? {label: d, val: d} : d)
+
+        return html`
+            <div class="top">
+                ${this.opts.pair ? this.renderPair() : html`
+                    <label class="search">
+                        <b-icon name=${this.canType ? 'add' : 'search'}></b-icon>
+                        <input type="text" nav .value=${this.term} placeholder=${this.opts.placeholder || 'Search'}
+                            aria-label=${this.filter?.label || 'Search'} @input=${this.onInput} @keydown=${this.onKey} @paste=${this.onPaste}>
+                        ${this.loading?html`<b-spinner></b-spinner>`
+                        : this.term?html`<button class="erase" title="Clear" @click=${this.clear}><b-icon name="close"></b-icon></button>`:''}
+                    </label>
+                `}
+            </div>
+
+            <div class="scroll">
+                ${this.message?html`<div class="note" role="status">${this.message}</div>`:''}
+
+                ${this.canType && term && !tooShort && !this.opts.pair ? html`
+                    <button class="add" nav @click=${()=>this.add(term)}>
+                        <b-icon name="add"></b-icon><span>Add “${term}”</span>
+                    </button>
+                `:''}
+
+                ${this.results ? this.renderResults(this.results) : ''}
+
+                ${shown.length && !this.results ? html`
+                    ${this.matchAny && shown.length > 1 ? this.renderMatch(values) : ''}
+                    ${shown.map(d=>renderValue(
+                        {...d, label: d.toolbarLabel || d.label, description: null, selections: this.selections},
+                        {on: true, selection: d.selection, not: this.selections?.length == 2 && d.selection == this.selections[1]},
+                        {onPick: (v, selection)=>this.setSelection(d, selection)}
+                    ))}
+                `:''}
+
+                ${!term && !this.results ? html`
+                    ${this.opts.suggestions?.length ? html`
+                        <div class="group">Common</div>
+                        <div class="chips">${this.opts.suggestions.map(val=>html`
+                            <button class="chip" nav ?on=${values.some(d=>d.val == val)}
+                                @click=${()=>values.some(d=>d.val == val) ? this.setSelection({val}, false) : this.add(val)}>${val}</button>
+                        `)}</div>
+                    `:''}
+                    ${defaults.map(d=>d.text !== undefined ? html`<div class="note">${d.text}</div>`
+                        : values.some(v=>v.val == d.val) ? ''
+                        : this.renderResult(d))}
+                `:''}
+            </div>
+        `
+    }
+
+    // "name" and (optional) "value"
+    renderPair(){
+        let {name='Name', value='Value (any)'} = this.opts.pair
+        return html`
+            <div class="pair">
+                <label class="search"><input type="text" nav name="name" placeholder=${name} aria-label=${name} @keydown=${this.onPairKey}
+                    @input=${()=>this.requestUpdate()}></label>
+                <label class="search"><input type="text" nav name="value" placeholder=${value} aria-label=${value} @keydown=${this.onPairKey}></label>
+            </div>
+            <b-btn pill sm color="theme" style="justify-self: start" ?disabled=${!this.pairInputs[0]?.value.trim()} @click=${this.addPair}>Add</b-btn>
+        `
+    }
+
+    renderMatch(values){
+        let any = values.some(d=>d.val == this.matchAny)
+        return html`
+            <div class="match" role="group" aria-label="Match">
+                <button class="chip" ?on=${!any} @click=${()=>any && this.setSelection({val: this.matchAny}, false)}>Match all</button>
+                <button class="chip" ?on=${any} @click=${()=>!any && this.add(this.matchAny)}>Match any</button>
+            </div>
+        `
+    }
+
+    renderResults(results){
+        if( !results.some(d=>d.val !== undefined) )
+            return html`<div class="empty">No results for “${this.term}”</div>`
+        return results.map(d=>d.val === undefined ? '' : this.renderResult(d))
+    }
+
+    renderResult(d){
+        let on = this._values.some(v=>v.val == d.val)
+        return html`
+            <button class="result" nav ?on=${on} title=${plain({...d, label: d.toolbarLabel || d.label})}
+                @click=${()=>this.add(d)}>
+                <span class="text">
+                    <span class="label">${d.view?._$litType$ || d.view instanceof HTMLElement ? d.view : asHTML(d.label)}</span>
+                    ${d.description?html`<span class="sub">${asHTML(d.description)}</span>`:''}
+                </span>
+            </button>
+        `
+    }
+
+    // `item`: a result, or a typed value
+    add(item, {keep=false}={}){
+        if( typeof item != 'object' ) item = {label: item, val: item, created: true}
+
+        this.message = ''
+        if( !this._values.some(d=>d.val == item.val) ){
+            let first = this.opts.selections?.[0]
+            this._values = [...this._values, {...item, selection: first?.val ?? first ?? 'Is'}]
+            this.commit()
+        }
+
+        if( !keep ) this.clear()
+    }
+
+    setSelection(d, selection){
+        this._values = selection === false
+            ? this._values.filter(v=>v.val != d.val)
+            : this._values.map(v=>v.val == d.val ? {...v, selection} : v)
+
+        // (nothing left to match)
+        if( this._values.every(v=>v.val == this.matchAny) ) this._values = []
+        this.commit()
+    }
+
+    commit(){
+        let value = this.value
+        this.filter.value = value.length ? value : null
+        this.requestUpdate()
+    }
+
+    get pairInputs(){ return [...this.renderRoot?.querySelectorAll('.pair input') || []] }
+
+    addPair(){
+        let [name, value] = this.pairInputs.map(el=>el.value.trim())
+        if( !name ) return
+        this.add(value ? `${name}: ${value}` : name)
+        this.pairInputs.forEach(el=>el.value = '')
+        this.pairInputs[0].focus()
+        this.requestUpdate()
+    }
+
+    onPairKey(e){
+        if( e.key != 'Enter' || e.isComposing || !this.pairInputs[0].value.trim() ) return
+        e.preventDefault()
+        e.stopPropagation()
+        this.addPair()
+    }
+
+    onInput(e){
+        this.term = e.target.value
+        this.message = ''
+        if( !this.opts.url ) return
+
+        clearTimeout(this._typing)
+        if( !this.term.trim() ){
+            this._looking = null
+            this.results = null
+            this.loading = false
+            return
+        }
+        this.loading = true
+        this._typing = setTimeout(()=>this.search(this.term.trim()), 200)
+    }
+
+    async search(term){
+        this._looking = term
+        this.loading = true
+        try{
+            let results = await this.lookup(term)
+            if( this._looking != term ) return // (typed more since)
+            this.results = results
+            this.loading = false
+        }catch(err){
+            if( this._looking != term ) return
+            this.results = null
+            this.loading = false
+            this.message = 'The search failed. Try again.'
+        }
+    }
+
+    // the search api's rows, as values
+    async lookup(term){
+        let {url, parseResult, extendResults} = this.opts
+        let encoded = encodeURIComponent(term)
+        let resp = await fetch(typeof url == 'function' ? url(encoded) : url+encoded)
+        if( !resp.ok ) throw new Error(resp.status)
+
+        let rows = await resp.json()
+        let results = (Array.isArray(rows) ? rows : []).map(row=>parseResult ? parseResult(row) : row)
+        extendResults?.call(this, results, term)
+        return results
+    }
+
+    // (a pasted list of IDs: newlines would be lost in the input)
+    onPaste(e){
+        if( !this.opts.allowBulkSearch ) return
+        let text = e.clipboardData?.getData('text') || ''
+        let ids = text.split(/[\s,]+/).filter(s=>s)
+        let areIDs = ids.length > 1 && (ids.every(id=>/\d/.test(id)) || (/[\n\t]/.test(text) && ids.every(id=>id.length == ids[0].length)))
+        if( !areIDs ) return
+
+        e.preventDefault()
+        this.bulkAdd([...new Set(ids)])
+    }
+
+    async bulkAdd(ids){
+        let missing = []
+        this.loading = true
+        for( let [i, id] of ids.entries() ){
+            this.message = `Finding ${i+1} of ${ids.length}…`
+            let found
+            try{ found = (await this.lookup(id)).find(d=>d.val !== undefined) }catch(err){}
+            if( found ) this.add(found, {keep: true})
+            else missing.push(id)
+        }
+        this.clear()
+        this.message = `Added ${ids.length - missing.length} of ${ids.length}`+(missing.length ? `. Not found: ${missing.join(', ')}` : '')
+    }
+
+    clear(){
+        clearTimeout(this._typing)
+        this._looking = null
+        this.term = ''
+        this.results = null
+        this.loading = false
+        this.renderRoot.querySelector('.top input')?.focus({preventScroll: true})
+    }
+
+    // enter adds the first result, or what's typed
+    async onKey(e){
+        if( e.isComposing ) return
+
+        if( e.key == 'Escape' && this.term ){
+            e.preventDefault()
+            e.stopPropagation()
+            this.clear()
+        }
+
+        let term = this.term.trim()
+        if( e.key != 'Enter' || !term ) return
+        e.preventDefault()
+        e.stopPropagation()
+
+        if( this.canType ){
+            if( term.length >= (this.opts.allowCreate?.termLength || 1) ) this.add(term)
             return
         }
 
-        this.menu.onKeydown.call(this.menu, e)
-    }
-
-    onSelect(item){
-
-        if( item.type == 'bulk' ){
-            this._bulkSearch = item.val
-            return this._bulkSearchNext()
+        if( this._looking != term ){
+            clearTimeout(this._typing)
+            await this.search(term)
         }
-
-        if( item.type == 'create' )
-            item = {
-                label: item.val,
-                val: item.val,
-                created: true
-            }
-
-        item.selection = 'Is'
-
-        // check for duplicates
-        if( !this._values.find(_item=>_item.val==item.val) ){
-            this._values.push(item)
-            this.value = this._values
-        }
-
-        this.menu.clear()
-        this.focus()
-    }
-
-    onDeselect(items){
-
-        if( items.length == 1 && items[0].val == '' )
-            items = []
-        else{
-            items = items.filter(d=>d.selection)
-        }
-
-        // determine what was deselected (so we can set it's value in the search bar again to edit)
-        let deselected = this.value.find(d=>!items.find(i=>i.val==d.val))
-
-        this.value = items
-
-        this.focus({
-            selectAll: true, 
-            value: deselected?.created&&deselected?.val // let user re-edit the value
-        })
-    }
-
-    get menuForValues(){
-        let menu = []
-        let selected = this._values.map(d=>d.val)
-
-        if( this._values.length > 0 ){
-
-            menu.push({label: 'Clear', icon: 'backspace', val: '', clearsAll: true}, 'divider')
-            
-            menu.push(...this._values.map(d=>{
-                // TODO: allow for opt-out for standard check box?
-                return {
-                    label: d.label || d.cacheLabel || d.toolbarLabel,
-                    ...d,
-                    selections: this.opts.selections ?? ['Is', 'Not']
-                }
-                // d.selected = true
-                return d
-            }))
-
-            menu.push('-')
-        }
-
-        return [menu, selected]
-    }
-
-    firstUpdated(){
-
-        this._values = this._formatValues(this.filter.value) || []
-
-        if( this.opts.width )
-            this.style.setProperty('--width', this.opts.width)
-
-        let [menu, selected] = this.menuForValues
-        this.valueMenu = new Menu(menu, {
-            multiple: 'always',
-            selected: selected,
-            search: false,
-            onSelect: this.onDeselect.bind(this),
-        })
-        this.appendChild(this.valueMenu)
-        this.valueMenu.render()
-        
-        let _extendResults = []
-
-        // NOTE: what is the purpose of this? can't find in code anywhere
-        // doesn't seem to do anything uniq
-        if( this.opts.allowFuzzy )
-            _extendResults.push(function(menu, term){
-                menu.unshift({
-                    label: term,
-                    description: 'Fuzzy match',
-                    val: term,
-                    noCache: true
-                },'divider')
-            })
-
-        // bulk search features
-        if( this.opts.allowBulkSearch == true )
-            _extendResults.push((menu, term)=>{
-
-                let values = term.split(/[\n\t\s]/).map(s=>s.trim()).filter(s=>s)
-                let sameLength = values.filter(v=>v.length==values[0].length).length == values.length
-                
-                if( values.length >= 2 && (sameLength || term.match(/[\d\s]/) ) )
-                menu.unshift({
-                    label: `Bulk Search: ${values.length} IDs`,
-                    val: values,
-                    type: 'bulk',
-                    noCache: true
-                })
-            })
-
-        let extendResults = function(menu, term){
-
-            _extendResults.forEach(_extend=>{
-                _extend(menu, term)
-            })
-
-            if( this.opts.extendResults )
-                this.opts.extendResults.call(this, menu, term)
-        }
-        
-
-        let _this = this
-        this.menu = new Menu( this.opts.defaultMenu||[], {
-            typeDelay: 200,
-            autoSelectFirst: true,
-            onSelect: this.onSelect.bind(this),
-            search: {
-                url: this.opts.url,
-                allowCreate: !this.opts.url? this.opts.allowCreate||true : false,
-                placeholder: this.opts.placeholder || 'Search',
-                parse: this.opts.parseResult,
-                extendResults,
-                onResultsFetched: (...args)=>{
-                    this.popover?._updatePosition()
-                    _this.onResultsFetched(...args)
-                }
-            }
-        })
-
-        this.appendChild(this.menu)
-        this.menu.render()
-
-        this.menu.addEventListener('enter-on-no-item', e=>{
-            this.close()
-        })
-    }
-
-    _bulkSearchNext(){
-        if( this._bulkSearch && this._bulkSearch.length > 0 ){
-            let id = this._bulkSearch.shift()
-            this.menu.matching(id)
-        }else{
-            this._bulkSearch = null
-        }
-    }
-
-    onResultsFetched(e){
-        if( this._bulkSearch ){
-            // NOTE: assumes first item is correct
-            this.menu.clickItem(0)
-            this._bulkSearchNext()
-        }
-    }
-
-    didClose(){
-        this.menu&&this.menu.clear()
-    }
-
-    connectedCallback(){
-        super.connectedCallback()
-        this.focus()
-    }
-
-    focus(opts){
-        setTimeout(()=>{
-            if(this.menu )
-                this.menu.focusSearch(opts)
-        }, 100)
+        let first = !this.loading && this.term.trim() == term && this.results?.find(d=>d.val !== undefined)
+        if( first ) this.add(first)
     }
 
     get value(){
-
-        if( !this._values )
-            return this._formatValues(this.filter.value)
+        if( !this._values ) return this._formatValues(this.filter.value)
 
         return this._values.map(d=>{
             d = Object.assign({}, d)
@@ -233,61 +351,42 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
             delete d.selected
             delete d.extras
 
+            let label = isLitHTML(d.label) ? d.cacheLabel || d.toolbarLabel || d.val : d.label
+
             for( let k in d ){
                 if( isLitHTML(d[k]) ) // do not cache/save lit html values
                     delete d[k]
             }
 
-            // do not save lit HTML values
-            if( isLitHTML(d.label) )
-				d.label = d.cacheLabel || d.toolbarLabel || d.val
-
+            if( label !== undefined ) d.label = label
             return d
         })
     }
 
     set value(val){
-
         this._values = this._formatValues(val)
-
-        if( this.valueMenu ){
-            let [menu, selected] = this.menuForValues
-            this.valueMenu.updateMenu(menu, selected)
-        }
+        this.requestUpdate()
     }
 
     _formatValues(val){
         // value should always be an array of values
         if( val && !Array.isArray(val) )
             val = [val]
-        
-        return (val||[]).map(o=>{
 
-            // if a string is given, convert to object
-            if( !o.val )
-                o = {label: o, val: o}
-            
-            // make sure we dont update the original object
-            return Object.assign({}, o)
-        })
+        // (copies, so the saved value isn't changed; a plain value becomes an object)
+        return (val||[]).map(o=>Object.assign({}, o?.val !== undefined ? o : {label: o, val: o}))
     }
 
-    get label(){
-        let val = this.value
+    get label(){ return this.labels.map(d=>d.label).join(this.isAny ? ' or ' : ', ') }
 
-        if( !val || val.length == 0 )
-            return '–'
-        
-        return val.map(d=>{
-            let label = d.toolbarLabel||d.label
-
-            if( d.selection && !['any', 'is', 'yes'].includes(d.selection.toLowerCase()) )
-                label = d.selection+' '+label
-
-            return label
-            
-        }).join(', ')
+    // one per value (see Filter.valueParts)
+    get labels(){
+        let val = (this.value || []).filter(d=>!this.matchAny || d.val != this.matchAny)
+        if( !val.length ) return [{label: this.opts.defaultLabel || '–'}]
+        return val.map(d=>({label: d.toolbarLabel||d.label, selection: d.selection}))
     }
+
+    get isAny(){ return !!this.matchAny && !!this.value?.some(d=>d.val == this.matchAny) }
 
     // OPTIONAL
     get defaultVal(){

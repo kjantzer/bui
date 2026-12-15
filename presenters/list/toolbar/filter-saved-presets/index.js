@@ -169,7 +169,7 @@ customElements.define('b-list-filters-saved', class extends LitElement{
         this.applyPreset(selected)
     }
 
-    // menu items: the active preset, save/update actions, then the other presets (also shown in the filters popover)
+    // menu items: the active preset, save/update actions, then the other presets 
     buildMenu(){
 
         let menu = this.coll.map(m=>{
@@ -232,7 +232,7 @@ customElements.define('b-list-filters-saved', class extends LitElement{
         if( !selected.evt?.shiftKey )
             this.model = selected.model
 
-        this.filters[selected.evt?.shiftKey?'update':'reset'](selected.model.get('filters'), {stopQueuing: false})
+        this.filters[selected.evt?.shiftKey?'update':'reset'](selected.model.get('filters'))
 
         // track how many times used
         selected.model.saveSync({use_count: selected.model.get('use_count')+1}, {patch: true})

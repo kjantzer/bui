@@ -4,7 +4,7 @@
 
     A bar that stays put: the mode (icons) beside one input. Relative's input is "[Last] [30] [days]"
     and the presets below fill it in (then tweak it); Range's input shows/takes typed dates
-    Picks take effect right away (the filters popover applies them when it closes); its own header clears it
+    Picks are set right away on the filters panel's draft (applied with the rest); the panel's header clears it
 
     Value: `[start, end]` (YYYY-MM-DD) or `{rel: '30 days'}` (see datepicker/presets relativeRange; open ended ones,
     ex: `before 5 years ago`, resolve to OPEN_START / OPEN_END so servers' BETWEEN still works);
@@ -159,6 +159,7 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
         :host {
             position: relative;
             padding: 0;
+            container-type: inline-size;
             height: 100%; /* (the bar stays put; the presets or calendar fill and scroll) */
         }
 
@@ -406,6 +407,16 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
 
         .period[selected] .period-dates { color: inherit; }
 
+        /* narrow (ex: the filters panel beside a list): a week's dates go under its name */
+        @container (max-width: 400px) {
+            .period:has(.period-dates) {
+                flex-direction: column;
+                align-items: center;
+                gap: 0;
+                border-radius: .9em;
+            }
+        }
+
         .period:hover { background: color-mix(in srgb, var(--theme-text, #000) 10%, var(--theme-bgd-accent, #eee)); }
 
         .period[selected] {
@@ -543,10 +554,10 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
         return dates ? rangeLabel(...dates) : this.opts.defaultLabel
     }
 
-    // a pick takes effect right away (queued while the filters popover is open; else when this closes)
+    // a pick takes effect right away (on the filters panel's draft; the list updates on Apply)
     commit(val){
         this.__value = val
-        if( this.filter?.parent?.queuing ) this.filter.value = val
+        if( this.filter ) this.filter.value = val
         this.syncDatepicker()
         this.requestUpdate()
     }
@@ -656,7 +667,7 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
         if( picked && picked.val != unit ) this.onRelativeInput({unit: picked.val})
     }
 
-    // for the filters popover's search (ex: "30" finds Last 30 Days; "45 days" offers Last 45 Days)
+    // for the filters panel's search (ex: "30" finds Last 30 Days; "45 days" offers Last 45 Days)
     searchValues(q=''){
         let current = JSON.stringify(isRel(this.value) ? {rel: normalize(this.value.rel)} : this.value)
         let values = this.presets.filter(p=>p != '-' && p != 'divider' && !p.divider).map(p=>{
