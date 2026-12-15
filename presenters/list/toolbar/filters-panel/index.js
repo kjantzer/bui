@@ -8,7 +8,7 @@
     - `sheet`: a bottom sheet on phones and touch-only tablets
 
     Changes are made to a draft (see `createDraft` in ../../data/filters.js), so the list stays as it is until Apply
-    (or closing it). Cancel puts them back. Both close it.
+    (or closing it). Cancel puts them back (and leaves it open).
 
     Short filters (INLINE_MAX) and typed ones open in place; everything else slides to a page of its own.
     - `values`: ../filter-view/values.js
@@ -206,7 +206,7 @@ export default class FiltersPanel extends Saved(LitElement) {
         else this.popOver?._close()
     }
 
-    // closing applies the changes (Cancel puts them back first)
+    // closing applies the changes
     didClose(){
         this.isOpen = false
         this.draft.applyToSource()
@@ -220,7 +220,7 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     cancel(){
         this.draft.revert()
-        this.close()
+        this.requestUpdate()
     }
 
     connectedCallback(){
@@ -261,8 +261,21 @@ export default class FiltersPanel extends Saved(LitElement) {
         this.setExpanded(key, true)
         await this.updateComplete
         let el = this.filterEl(key)
-        el?.scrollIntoView({block: 'nearest'})
+        this.reveal(el)
         this.focusFirst(el?.querySelector('.inline'))
+    }
+
+    // scrolls (only the list of filters) just enough to show all of a filter, or its top when it's taller
+    reveal(el){
+        let scroller = el?.closest('.scroll')
+        if( !scroller ) return
+        let view = scroller.getBoundingClientRect()
+        let {top, bottom} = el.getBoundingClientRect()
+        let gap = 8
+        let by = 0
+        if( bottom + gap > view.bottom ) by = Math.min(bottom + gap - view.bottom, top - gap - view.top)
+        else if( top - gap < view.top ) by = top - gap - view.top
+        if( by ) scroller.scrollBy({top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
     }
 
     // filters open in place stay open until they're closed again (per list and browser)
@@ -381,7 +394,7 @@ export default class FiltersPanel extends Saved(LitElement) {
 
             ${sheet ? html`
                 <footer>
-                    <b-btn clear pill @click=${this.cancel}>Cancel</b-btn>
+                    ${count?html`<b-btn clear pill @click=${this.cancel}>Cancel</b-btn>`:''}
                     <b-btn pill color="theme" class="apply" @click=${()=>this.apply()}>
                         ${count ? applyLabel : 'Done'}
                     </b-btn>
@@ -414,8 +427,10 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     renderGroups(){
         return this.groups.map(([name, filters])=>html`
-            ${name?html`<div class="group">${name}</div>`:''}
-            ${filters.map(f=>this.renderFilter(f))}
+            <section>
+                ${name?html`<div class="group">${name}</div>`:''}
+                ${filters.map(f=>this.renderFilter(f))}
+            </section>
         `)
     }
 

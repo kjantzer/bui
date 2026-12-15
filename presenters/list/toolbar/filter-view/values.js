@@ -34,6 +34,7 @@ customElements.define('b-list-filter-values', class extends LitElement{
             flex: 1;
             min-height: 0;
             overflow: auto;
+            scrollbar-width: none;
             padding-bottom: .75rem;
         }
 

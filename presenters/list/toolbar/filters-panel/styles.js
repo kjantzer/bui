@@ -13,7 +13,7 @@ export default css`
 
     /* beside the list */
     :host([mode="dock"]) {
-        width: 320px;
+        width: 280px;
         border-right: solid 1px var(--theme-bgd-accent);
     }
 
@@ -112,6 +112,7 @@ export default css`
         flex: 1;
         min-height: 0;
         overflow: auto;
+        scrollbar-width: none;
         padding-bottom: .75rem;
         overscroll-behavior: contain;
     }
@@ -140,6 +141,19 @@ export default css`
     .saved > b-icon, .chev { color: var(--theme-text-accent); flex-shrink: 0; }
 
     .changed-tag { color: var(--orange-700, #c2410c); }
+
+    /* a group of filters: a line, then its heading (darker than the headings in a filter's values) */
+    .scroll > section:not(:first-child) {
+        margin-top: .6rem;
+        border-top: solid 1px rgba(var(--theme-text-rgb), .16);
+    }
+
+    .scroll > section > .group {
+        padding: .8rem 1rem .35rem;
+        font-size: .85rem;
+        font-weight: 700;
+        color: var(--theme-text);
+    }
 
     /* a filter: its name, with what's picked under it (unless its values are showing) */
     .filter {
@@ -206,8 +220,19 @@ export default css`
     .chev { --size: 1.15rem; transition: transform 160ms; }
     .filter[open] .chev { transform: rotate(90deg); }
 
-    /* (open in place: lined up under its name) */
-    .filter > .inline { padding-bottom: .4rem; }
+    /* open in place: a box around its name and values, so it's clear whose they are */
+    .filter[open] {
+        margin-block: .35rem;
+        box-shadow: inset 0 0 0 1px rgba(var(--theme-text-rgb), .14);
+    }
+
+    .filter[open] .name { font-weight: 700; }
+    .filter[open] .chev { color: var(--theme-text); }
+
+    .filter > .inline {
+        padding: .25rem 0 .4rem;
+        border-top: solid 1px rgba(var(--theme-text-rgb), .1);
+    }
 
     /* changed, not applied yet */
     .dot {

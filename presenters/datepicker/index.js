@@ -10,6 +10,20 @@ import daterange, {label} from './daterange'
 
 export {label}
 
+// scrolling to a month uses scrollIntoView, which moves every ancestor too (even `overflow: hidden` ones, ex: the view
+// a list's filters are in); only the months should move
+function keepScroll(el, fn){
+    let moved = []
+    for( let node = el; node; node = node.assignedSlot || node.parentNode || node.host ){
+        if( node instanceof Element ) moved.push([node, node.scrollTop, node.scrollLeft])
+    }
+    fn()
+    moved.forEach(([node, top, left])=>{
+        if( node.scrollTop != top ) node.scrollTop = top
+        if( node.scrollLeft != left ) node.scrollLeft = left
+    })
+}
+
 customElements.define('b-datepicker', class extends LitElement{
 
     static get styles(){return styles}
@@ -148,7 +162,7 @@ customElements.define('b-datepicker', class extends LitElement{
     async scrollToMonth(index, location='center'){
         for( let i = 0; i < 2; i++ ){
             if( !this.isConnected || index < 0 || !this.monthsList?.[virtualizerRef]?._layout ) return
-            this.monthsList.scrollToIndex(index, location)
+            keepScroll(this, ()=>this.monthsList.scrollToIndex(index, location))
             await this.monthsList.layoutComplete
         }
     }

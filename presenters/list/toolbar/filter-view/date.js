@@ -35,9 +35,9 @@ const DEFAULT_NEXT = ['next 7 days', 'next 14 days', 'next 30 days', 'next 60 da
 const PERIOD_UNITS = ['week', 'month', 'quarter', 'year']
 const PERIOD_OFFSETS = {
     week: [-1, 0, 1],
-    month: [-6, -5, -4, -3, -2, -1, 0, 1],
-    quarter: [-6, -5, -4, -3, -2, -1, 0, 1],
-    year: [-6, -5, -4, -3, -2, -1, 0, 1]
+    month: [-7, -6, -5, -4, -3, -2, -1, 0, 1],
+    quarter: [-7, -6, -5, -4, -3, -2, -1, 0, 1],
+    year: [-7, -6, -5, -4, -3, -2, -1, 0, 1]
 }
 const OFFSET_LABELS = {'-1': 'Last', '0': 'This', '1': 'Next'}
 
@@ -284,6 +284,18 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
             color: var(--theme-text-accent, #888);
         }
 
+        /* narrower still (the panel beside a list): the dates go on a line of their own; the relative input does when
+           its words don't fit (ex: "Before 5 quarters ago") */
+        @container (max-width: 300px) {
+            .bar { flex-wrap: wrap; padding-inline: .75em; }
+            .modes button { width: 1.75em; }
+            .field:not(.relative) { order: 1; flex-basis: 100%; }
+            .field .num { width: 2.4em; }
+            .field .pick { padding: 0 1.45em 0 .55em; background-position: right .45em center; }
+            .today { margin-left: auto; }
+            .dates-hint { display: none; }
+        }
+
         .field > * + * { border-left: solid 1px rgba(var(--theme-text-rgb, 0,0,0), .1); }
 
         .field .num::-webkit-inner-spin-button { display: none; }
@@ -297,6 +309,7 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
             flex: 1;
             min-height: 0;
             overflow: auto;
+            scrollbar-width: none;
             display: grid;
             align-content: start;
             padding: .5em;
@@ -376,10 +389,6 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: .35em;
             padding: 0 .5em .5em;
-        }
-
-        .periods[cols="4"] {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
         }
 
         /* sized like the chips: "Last  Oct 25 – 31" on one line */
@@ -737,7 +746,7 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
 
             ${PERIOD_UNITS.map(unit=>html`
                 <div class="group-label">${unit[0].toUpperCase()+unit.slice(1)}</div>
-                <div class="periods" cols=${PERIOD_OFFSETS[unit].length > 3 ? 4 : 3}>
+                <div class="periods">
                     ${PERIOD_OFFSETS[unit].map(offset=>{
                         let key = periodKey(offset, unit)
                         let range = this.presetDates(key)
