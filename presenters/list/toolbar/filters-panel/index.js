@@ -8,7 +8,7 @@
     - `sheet`: a bottom sheet on phones and touch-only tablets
 
     Changes are made to a draft (see `createDraft` in ../../data/filters.js), so the list stays as it is until Apply
-    (or closing it). Cancel puts them back.
+    (or closing it). Cancel puts them back. Both close it.
 
     Short filters (INLINE_MAX) and typed ones open in place; everything else slides to a page of its own.
     - `values`: ../filter-view/values.js
@@ -215,13 +215,12 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     apply({keepOpen}={}){
         this.draft.applyToSource()
-        if( this.mode != 'dock' && !keepOpen ) this.close()
-        this.requestUpdate()
+        keepOpen ? this.requestUpdate() : this.close()
     }
 
     cancel(){
         this.draft.revert()
-        if( this.mode != 'dock' ) this.close()
+        this.close()
     }
 
     connectedCallback(){

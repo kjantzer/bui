@@ -61,6 +61,7 @@ export default css`
 
     /* a value: [box] name / details, then "not" */
     .row {
+        position: relative;
         display: flex;
         align-items: center;
         gap: .25rem;
@@ -158,7 +159,8 @@ export default css`
     }
 
     @media (hover) {
-        .row:not(:hover):not(:focus-within) > .not:not([on]) { opacity: 0; }
+        /* (out of the way until then, so the name gets its room) */
+        .row:not(:hover):not(:focus-within) > .not:not([on]) { position: absolute; opacity: 0; pointer-events: none; }
         .row > .not:not([on]):hover { color: var(--theme-text); background: var(--theme-bgd-accent2); }
     }
 

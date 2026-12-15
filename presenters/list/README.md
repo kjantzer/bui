@@ -275,7 +275,7 @@ The filters btn (or `f`) opens the list's filters:
 - **over the list**, under the btn, when it's narrower or has fewer
 - **a sheet** from the bottom on phones
 
-Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back. Filters with a few values open in place (and stay open, per browser, until closed), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
+Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back (both close the panel). Filters with a few values open in place (and stay open, per browser, until closed), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
 
 ```js
 const filters = {
