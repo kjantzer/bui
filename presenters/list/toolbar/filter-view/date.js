@@ -308,7 +308,7 @@ customElements.define('b-list-filter-view-date', class extends LitElement{
         .presets {
             flex: 1;
             min-height: 0;
-            overflow: auto;
+            overflow: hidden auto;
             scrollbar-width: none;
             display: grid;
             align-content: start;

@@ -37,7 +37,7 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
 
         .top { padding: .6rem .75rem; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 
-        .scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding-bottom: .75rem; }
+        .scroll { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; padding-bottom: .75rem; }
 
         .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
         .pair .search { padding: 0 .75rem; }

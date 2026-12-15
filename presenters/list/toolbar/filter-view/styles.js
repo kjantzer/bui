@@ -137,6 +137,7 @@ export default css`
 
     .sub {
         font-size: .8rem;
+        text-wrap: balance;
         color: var(--theme-text-accent);
     }
 
@@ -159,9 +160,40 @@ export default css`
     }
 
     @media (hover) {
-        /* (out of the way until then, so the name gets its room) */
-        .row:not(:hover):not(:focus-within) > .not:not([on]) { position: absolute; opacity: 0; pointer-events: none; }
-        .row > .not:not([on]):hover { color: var(--theme-text); background: var(--theme-bgd-accent2); }
+        /* over the end of the name, so nothing moves when it shows */
+        .row > .not:not([on]) {
+            --row-bgd: linear-gradient(var(--theme-bgd-accent), var(--theme-bgd-accent)), var(--theme-bgd);
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            box-shadow: none;
+        }
+
+        /* (the name fades out under it) */
+        .row > .not:not([on])::before {
+            content: '';
+            position: absolute;
+            z-index: -1;
+            inset: -.2rem -.35rem -.2rem -1.25rem;
+            background: var(--row-bgd);
+            -webkit-mask: linear-gradient(to right, transparent, black 1.1rem);
+            mask: linear-gradient(to right, transparent, black 1.1rem);
+            pointer-events: none;
+        }
+
+        .row > .not:not([on])::after {
+            content: '';
+            position: absolute;
+            z-index: -1;
+            inset: 0;
+            border-radius: 1em;
+            box-shadow: inset 0 0 0 1px rgba(var(--theme-text-rgb), .2);
+        }
+
+        .row:not(:hover):not(:has(:focus-visible)) > .not:not([on]) { opacity: 0; pointer-events: none; }
+        .row > .not:not([on]):hover { color: var(--theme-text); }
+        .row > .not:not([on]):hover::after { background: var(--theme-bgd-accent2); }
     }
 
     /* three or more ways to pick a value */

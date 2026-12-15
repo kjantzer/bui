@@ -33,7 +33,7 @@ customElements.define('b-list-filter-values', class extends LitElement{
         :host([page]) .values {
             flex: 1;
             min-height: 0;
-            overflow: auto;
+            overflow: hidden auto;
             scrollbar-width: none;
             padding-bottom: .75rem;
         }

@@ -104,6 +104,7 @@ export default css`
 
     @media (hover) { .back:hover { background: var(--theme-bgd-accent); } }
 
+    header b-btn[icon="push_pin"] { color: var(--theme-text-accent); }
     header b-btn[active] { color: var(--theme); }
 
     .find { margin: 0 .75rem .5rem; flex-shrink: 0; }
@@ -111,7 +112,7 @@ export default css`
     .scroll {
         flex: 1;
         min-height: 0;
-        overflow: auto;
+        overflow: hidden auto;
         scrollbar-width: none;
         padding-bottom: .75rem;
         overscroll-behavior: contain;
@@ -162,6 +163,7 @@ export default css`
     }
 
     .filter > .head {
+        position: relative;
         display: flex;
         align-items: center;
         border-radius: .5rem;
@@ -209,10 +211,27 @@ export default css`
     }
 
     .filter .act b-icon { --size: 1rem; }
+    .filter .act.pin[on] { color: var(--theme); }
+
+    .filter .hint {
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        padding: 0 .25rem;
+        font-size: .8rem;
+        font-variant-numeric: tabular-nums;
+        color: var(--theme-text-accent);
+        cursor: pointer;
+    }
+
+    .filter .hint b-icon { --size: 1rem; }
+    .filter .head:not(:hover):not(:has(:focus-visible)) .hint { display: none; }
+    @media (hover: none) { .filter .hint { display: none; } }
 
     @media (hover) {
         .act:hover { background: var(--theme-bgd-accent2); color: var(--theme-text); }
-        .head:not(:hover):not(:focus-within) .pin:not([on]) { display: none; }
+        /* (not display: none, so tab can land on it) */
+        .head:not(:hover):not(:has(:focus-visible)) .pin:not([on]) { position: absolute; right: 2rem; opacity: 0; pointer-events: none; }
     }
 
     @media (hover: none) { .pin:not([on]) { display: none; } }
@@ -311,7 +330,7 @@ export default css`
 
     @media (hover) {
         .preset:not([active]):hover { background: var(--theme-bgd-accent); }
-        .preset:not(:hover):not(:focus-within) :is(.handle, .acts) { opacity: 0; }
+        .preset:not(:hover):not(:has(:focus-visible)) :is(.handle, .acts) { opacity: 0; }
     }
 
     .history .pair { margin-right: .6em; }

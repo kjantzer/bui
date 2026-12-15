@@ -33,7 +33,7 @@ import device from '../../../../util/device'
 import '../filter-saved-presets'
 import '../filter-view/values'
 import rowStyles from '../filter-view/styles'
-import {listValues, stateOf, setValue, renderPicked, renderValue, plain, highlight} from '../filter-view/selections'
+import {listValues, stateOf, setValue, renderPicked, renderValue, isUnset, plain, highlight} from '../filter-view/selections'
 import styles from './styles'
 import Saved, {PRESETS} from './saved'
 
@@ -63,7 +63,8 @@ export default class FiltersPanel extends Saved(LitElement) {
         mode: {type: String, reflect: true},
         query: {type: String},
         page: {type: String}, // key of the filter (or PRESETS) on its own page
-        loading: {type: String} // key of the filter whose values are loading
+        loading: {type: String}, // key of the filter whose values are loading
+        hinted: {type: String} // key of the filter being pointed at (see `renderHint`)
     }
 
     static styles = [rowStyles, styles]
@@ -246,6 +247,32 @@ export default class FiltersPanel extends Saved(LitElement) {
             let count = listValues(filter).filter(d=>d.type == 'value').length
             return !filter.attrs.onFirstLoad && count > 0 && count <= INLINE_MAX
         }catch(err){ return false }
+    }
+
+    // what opening a filter gives, beside its pin while it's pointed at: how many values to pick from, or an icon for
+    // looking one up, dates, or typing one in
+    renderHint(filter){
+        let hint = (icon, title)=>html`<span class="hint" @click=${()=>this.clickFilter(filter)} title=${title}><b-icon name=${icon}></b-icon></span>`
+        let {view, viewOpts} = filter.attrs
+
+        if( view == 'date' ) return hint('date_range', 'Dates')
+        if( view == 'search' ) return viewOpts?.url ? hint('search', 'Search') : hint('keyboard', 'Type a value')
+        if( view == 'input' ) return hint('keyboard', 'Type a value')
+        if( view ) return ''
+
+        let count = 0
+        try{ count = listValues(filter).filter(d=>d.type == 'value' && !isUnset(d.v.val)).length }catch(err){}
+        return count ? html`<span class="hint" @click=${()=>this.clickFilter(filter)} title="${count.toLocaleString()} ${count == 1 ? 'value' : 'values'}">${count.toLocaleString()}</span>` : ''
+    }
+
+    // (values fetched the first time are now, to count them; they're also there sooner when it's opened)
+    async showHint(filter){
+        this.hinted = filter.key
+        let fn = filter.attrs.onFirstLoad
+        if( !fn || device.isTouchOnly || (this.__hintLoaded ||= new Set()).has(filter.key) ) return
+        this.__hintLoaded.add(filter.key)
+        try{ await fn.call(this.source.list, filter) }catch(err){ return this.__hintLoaded.delete(filter.key) }
+        this.requestUpdate()
     }
 
     // shows a filter's options: in place, or its page
@@ -442,7 +469,8 @@ export default class FiltersPanel extends Saved(LitElement) {
 
         return html`
             <div class="filter" key=${filter.key} ?active=${active} ?open=${open}>
-                <div class="head" @contextmenu=${e=>this.filterMenu(e, filter)}>
+                <div class="head" @contextmenu=${e=>this.filterMenu(e, filter)}
+                    @mouseenter=${()=>this.showHint(filter)} @focusin=${()=>this.showHint(filter)}>
                     <button class="open" nav aria-expanded=${open?'true':'false'} @click=${()=>this.clickFilter(filter)}>
                         <span class="text">
                             <span class="name">${label || filter.label}</span>
@@ -450,6 +478,7 @@ export default class FiltersPanel extends Saved(LitElement) {
                         </span>
                         ${filter.key in this.draft.changes ? html`<span class="dot" title="Not applied yet"></span>` : ''}
                     </button>
+                    ${this.hinted == filter.key && !open ? this.renderHint(filter) : ''}
                     <button class="act pin" ?on=${pinned} title=${pinned ? 'Unpin from toolbar' : 'Pin to toolbar (always shown)'}
                         @click=${()=>this.togglePin(filter)}><b-icon name="push_pin"></b-icon></button>
                     ${active?html`<button class="act" title="Clear ${filter.label}" @click=${()=>filter.value = null}><b-icon name="close"></b-icon></button>`:''}
