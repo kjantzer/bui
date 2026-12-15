@@ -2,7 +2,8 @@
     # App Sidebar Item
 
     A link in `<b-app-sidebar>`. Shows icon + label, or just the icon (with a tooltip) when the sidebar is a rail
-    (no tooltip when the sidebar has `hover-expand`: hovering shows the labels)
+    (no tooltip when the sidebar has `hover-expand`: hovering shows the labels; with `hover-item` only this item
+    expands, over the content, with its `end` slot; see ./rail-expand.js)
 
     ```html
     <b-app-sidebar-item icon="timeline" label="Timeline" path="timeline"></b-app-sidebar-item>
@@ -32,6 +33,7 @@ import router from '../router'
 import {cleansePath} from '../router/config'
 import Menu from '../../presenters/menu'
 import PanelController from '../../presenters/panel/controller'
+import RailExpand, {railExpandStyles, hostSidebar} from './rail-expand'
 import '../../elements/icon'
 import '../../elements/tooltip'
 
@@ -63,7 +65,7 @@ customElements.define('b-app-sidebar-item', class extends LitElement{
         menuOpen: {type: Boolean, reflect: true, attribute: 'menu-open'}
     }
 
-    static styles = css`
+    static styles = [css`
         :host {
             display: block;
             flex-shrink: 0;
@@ -158,6 +160,27 @@ customElements.define('b-app-sidebar-item', class extends LitElement{
             transition: opacity 100ms;
         }
 
+        /* expanded over the content (hover-item; see ./rail-expand.js) */
+        :host([expanded][active]) .row > .item[popover] {
+            --tint: var(--b-app-sidebar-item-active-bgd, color-mix(in srgb, var(--item-color) 16%, transparent));
+        }
+
+        :host([expanded]) .item {
+            color: inherit;
+        }
+
+        :host([expanded]) .label,
+        :host([expanded]) slot[name="end"] {
+            opacity: 1;
+            pointer-events: auto;
+            transition: opacity 100ms;
+        }
+
+        :host([expanded]) .chevron {
+            opacity: .6;
+            transition: opacity 100ms;
+        }
+
         /* child views: labels lined up with this item's label (no icons) */
         .sub-items {
             display: flex;
@@ -186,7 +209,7 @@ customElements.define('b-app-sidebar-item', class extends LitElement{
         :host([has-sub][active]) .item {
             background: none;
         }
-    `
+    `, railExpandStyles]
 
     constructor(){
         super()
@@ -194,19 +217,14 @@ customElements.define('b-app-sidebar-item', class extends LitElement{
         this.updateOpen = this.updateOpen.bind(this)
         this.onNavViews = this.onNavViews.bind(this)
         this.onSidebarChange = this.onSidebarChange.bind(this)
+        this.railExpand = new RailExpand(this, '.item')
     }
 
     get panelController(){ return PanelController.for('root') }
 
-    // the sidebar opens on hover (so no tooltips); looks past shadow roots (ex: items in the open panels list)
+    // the sidebar (or just this item) opens on hover, so no tooltips
     get sidebarHoverExpands(){
-        let el = this
-        while( el ){
-            let sidebar = el.closest?.('b-app-sidebar')
-            if( sidebar ) return !!sidebar.hoverExpand
-            el = el.getRootNode?.().host
-        }
-        return false
+        return !!hostSidebar(this)?.hoverExpand || this.railExpand.enabled
     }
 
     connectedCallback(){
@@ -398,14 +416,14 @@ customElements.define('b-app-sidebar-item', class extends LitElement{
     }
 
     render(){return html`
-        <div class="item" part="item" role=${this.menu?'button':'link'} tabindex="0"
+        <div class="row"><div class="item" part="item" role=${this.menu?'button':'link'} tabindex="0"
             aria-current=${this.active?'page':'false'} aria-haspopup=${this.menu?'menu':'false'}
             @click=${this.onClick} @keydown=${this.onKeydown}>
             <span class="icon"><slot name="icon">${this.icon?html`<b-icon name=${this.icon}></b-icon>`:''}</slot></span>
             <span class="label">${this.label}<slot></slot></span>
             <slot name="end"></slot>
             ${this.menu?html`<b-icon class="chevron" name="chevron_right"></b-icon>`:''}
-        </div>
+        </div></div>
         ${this.rail&&this.label&&!this.menuOpen&&!this.sidebarHoverExpands?html`<b-tooltip label align="right">${this.label}</b-tooltip>`:''}
         ${this.renderNavItems()}
     `}

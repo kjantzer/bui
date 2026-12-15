@@ -2,6 +2,7 @@
     # App Sidebar Group
 
     Labeled section of `<b-app-sidebar-item>`s; the label becomes a divider line when the sidebar is a rail
+    (with the sidebar's `hover-item`, hovering the line shows the label; see ./rail-expand.js)
 
     ```html
     <b-app-sidebar-group label="Browse">
@@ -18,6 +19,7 @@
 */
 import { LitElement, html, css } from 'lit'
 import localStore from '../../util/store'
+import RailExpand, {railExpandStyles} from './rail-expand'
 
 const storeKey = key=>'b-app-sidebar-group:collapsed:'+key
 
@@ -35,7 +37,7 @@ customElements.define('b-app-sidebar-group', class extends LitElement{
         textaction: {type: Boolean}
     }
 
-    static styles = css`
+    static styles = [css`
         :host {
             display: flex;
             flex-direction: column;
@@ -145,7 +147,30 @@ customElements.define('b-app-sidebar-group', class extends LitElement{
             display: none;
         }
 
-    `
+        /* the line expanded to its label (hover-item) */
+        :host([rail][expanded]) .label {
+            color: var(--theme-text-accent);
+        }
+
+        :host([rail][expanded]) .label::after {
+            display: none;
+        }
+
+        :host([rail][expanded]) ::slotted([slot="label-end"]) {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        :host([rail][expanded][collapse-key]) .chevron {
+            display: block;
+            opacity: 1;
+        }
+    `, railExpandStyles]
+
+    constructor(){
+        super()
+        this.railExpand = new RailExpand(this, '.label')
+    }
 
     willUpdate(changed){
         if( changed.has('collapseKey') )
@@ -153,7 +178,7 @@ customElements.define('b-app-sidebar-group', class extends LitElement{
     }
 
     render(){return html`
-        ${this.label?html`<div class="label" part="label" @click=${this.onLabelClick}><i class="chevron"></i><span class="text" part="label-text">${this.label}</span><slot name="label-end"></slot></div>`:''}
+        ${this.label?html`<div class="row"><div class="label" part="label" @click=${this.onLabelClick}><i class="chevron"></i><span class="text" part="label-text">${this.label}</span><slot name="label-end"></slot></div></div>`:''}
         <slot></slot>
     `}
 

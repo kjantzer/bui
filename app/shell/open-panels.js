@@ -20,6 +20,7 @@ import {repeat} from 'lit/directives/repeat.js'
 import router from '../router'
 import PanelController from '../../presenters/panel/controller'
 import '../../elements/btn'
+import RailExpand, {railExpandStyles} from './rail-expand'
 import './item'
 
 const IGNORE_TYPES = ['modal', 'actionsheet', 'search-popup']
@@ -31,7 +32,7 @@ export default class AppSidebarOpenPanels extends LitElement {
         rail: {type: Boolean, reflect: true}
     }
 
-    static styles = css`
+    static styles = [css`
         :host {
             display: flex;
             flex-direction: column;
@@ -87,7 +88,9 @@ export default class AppSidebarOpenPanels extends LitElement {
             color: var(--theme-text-accent);
         }
 
-        b-app-sidebar-item:hover .close {
+        /* (expanded: in the top layer, where hovering it isn't hovering the item) */
+        b-app-sidebar-item:hover .close,
+        b-app-sidebar-item[expanded] .close {
             visibility: visible;
         }
 
@@ -96,11 +99,21 @@ export default class AppSidebarOpenPanels extends LitElement {
                 visibility: visible;
             }
         }
-    `
+
+        /* the line expanded to its label (the sidebar's hover-item) */
+        :host([rail][expanded]) .label {
+            color: var(--theme-text-accent);
+        }
+
+        :host([rail][expanded]) .label::after {
+            display: none;
+        }
+    `, railExpandStyles]
 
     constructor(){
         super()
         this.label = 'Open'
+        this.railExpand = new RailExpand(this, '.label')
         this.refresh = ()=>this.requestUpdate()
     }
 
@@ -157,7 +170,7 @@ export default class AppSidebarOpenPanels extends LitElement {
         this.hidden = panels.length == 0
 
         return html`
-            <div class="label" part="label">${this.label}</div>
+            <div class="row"><div class="label" part="label">${this.label}</div></div>
             ${repeat(panels, panel=>panel, panel=>html`
                 <b-app-sidebar-item label=${panel.title||'Untitled'} path=${panel.route.currentPath} ?rail=${this.rail}>
                     ${this.renderIcon(panel)}

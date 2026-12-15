@@ -33,6 +33,8 @@
     `hover-expand`: a rail opens over the content while the mouse is over it (and closes when it leaves);
     not along its inner edge (HOVER_EDGE), so reaching for something beside it (ex: a close btn) doesn't open it;
     `hover-delay`: ms the mouse is over it before it opens (default 150)
+    `hover-item`: (instead of `hover-expand`) the rail stays a rail, and only the row under the mouse or keyboard focus
+    (an item, or a section's line: its label) expands over the content; see ./rail-expand.js (`hover-delay` default: 80)
     As a drawer, swipe in from the left edge of the screen to open it and swipe it to the left to close it
 
     Styling vars: --b-app-sidebar-width, --b-app-sidebar-rail-width, --b-app-sidebar-bgd,
@@ -59,6 +61,7 @@ customElements.define('b-app-sidebar', class extends LitElement{
         mode: {type: String, reflect: true},
         open: {type: Boolean, reflect: true},
         hoverExpand: {type: Boolean, attribute: 'hover-expand'},
+        hoverItem: {type: Boolean, attribute: 'hover-item'}, // (handled by its rows; see ./rail-expand.js)
         hoverDelay: {type: Number, attribute: 'hover-delay'}, // ms before hovering opens it (default HOVER_OPEN_DELAY)
         // opened by hovering (no scrim, so the content can still be used and leaving closes it)
         hoverOpen: {type: Boolean, reflect: true, attribute: 'hover-open'}
@@ -512,8 +515,8 @@ customElements.define('b-app-sidebar', class extends LitElement{
             document.body.style.overscrollBehaviorX = this.mode == 'drawer' ? 'none' : ''
         }
 
-        // (items show tooltips as a rail unless it expands on hover)
-        if( changed.has('hoverExpand') && changed.get('hoverExpand') !== undefined )
+        // (items show tooltips as a rail unless it, or the item, expands on hover)
+        if( ['hoverExpand', 'hoverItem'].some(k=>changed.has(k) && changed.get(k) !== undefined) )
             this.querySelectorAll('b-app-sidebar-item').forEach(el=>el.requestUpdate())
 
         if( changed.has('mode') || changed.has('open') ){
@@ -521,6 +524,9 @@ customElements.define('b-app-sidebar', class extends LitElement{
             this.dispatchEvent(new CustomEvent('change', {detail: {mode: this.mode, open: this.open}}))
         }
     }
+
+    // (an expanded item (hover-item) closes when it scrolls, and passes its own scrolling on)
+    get scrollArea(){ return this.shadowRoot.querySelector('nav') }
 
     // let children (and items inside groups) style themselves as a rail
     applyRail(){
