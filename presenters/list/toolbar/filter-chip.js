@@ -3,6 +3,7 @@
 
     Click to change it (emits `open-filter`; see ./filters-view.js), ✕ to clear it
     A pinned filter that isn't applied shows just its label (dashed)
+    In a narrow list, an applied one shows just what's picked
 */
 import { LitElement, html, css } from 'lit'
 import {renderPicked} from './filter-view/selections'
@@ -85,6 +86,12 @@ customElements.define('b-list-filter-chip', class extends LitElement{
 
         :host([inactive]) .text { padding-right: .7em; }
         :host([inactive]) .label { margin: 0; }
+
+        /* narrow lists (only pinned ones show there): just what's picked, to fit more of them; a tap opens it, to clear it there */
+        @container (max-width: 599px) {
+            :host(:not([inactive])) .label, .clear { display: none; }
+            .text { padding-right: .7em; }
+        }
     `
 
     connectedCallback(){
