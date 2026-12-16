@@ -1,5 +1,12 @@
 import CollMap from '../../util/collmap'
 
+// a group's place under all its parents (ex: `session:1.gender:f`); the same name can be under several of them
+function fullPathKey(coll){
+    let keys = []
+    for( ; coll?.path; coll = coll.parent ) keys.unshift(coll.pathKey)
+    return keys.join('.')
+}
+
 export default class GroupsOfGroupedData extends CollMap {
 
     // TODO: rename? dont really like this name
@@ -25,7 +32,7 @@ export default class GroupsOfGroupedData extends CollMap {
             if( Array.isArray(newColl) )
                 newColls.push(...newColl.map(v=>[v.pathKey, v]))
             else if( newColl instanceof this.constructor )
-                newColls.push(...Array.from(newColl.values()).map(v=>[coll.pathKey+'.'+v.pathKey, v]))
+                newColls.push(...Array.from(newColl.values()).map(v=>[fullPathKey(coll)+'.'+v.pathKey, v]))
             else if( newColl )
                 newColls.push([newColl.pathKey, newColl])
 

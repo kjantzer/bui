@@ -568,7 +568,7 @@ customElements.define('b-list', class extends LitElement {
             if( e.key == 'g'
             && !e.ctrlKey && !e.metaKey // ignore if extra keys pressed
             ){
-                this.coll.trigger('toggle-grouping')
+                this.coll?.trigger?.('toggle-grouping')
             }
 
             if( e.key == 's'
