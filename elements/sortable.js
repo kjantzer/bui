@@ -26,6 +26,12 @@
     <b-sortable item=".row" handle=".drag-handle"></b-sortable>
     ```
 
+    Use `touchDelay` (ms) when the items can also be swiped to scroll: on touch, dragging starts after a press that long
+
+    ```html
+    <b-sortable item=".chip" touchDelay="300"></b-sortable>
+    ```
+
     > NOTE: this is a very basic implementation; subject to change
 
     TODO
@@ -38,7 +44,8 @@ customElements.define('b-sortable', class extends LitElement{
     static properties = {
         item: {type: String},
         group: {type: String},
-        handle: {type: String}
+        handle: {type: String},
+        touchDelay: {type: Number}
     }
 
     static styles = css`
@@ -52,6 +59,7 @@ customElements.define('b-sortable', class extends LitElement{
         this.item = undefined
         this.group = undefined
         this.handle = undefined
+        this.touchDelay = undefined
     }
 
     render(){return html``}
@@ -98,6 +106,7 @@ customElements.define('b-sortable', class extends LitElement{
                 draggable: this.item,
                 group: this.group,
                 handle: this.handle,
+                ...(this.touchDelay && {delay: this.touchDelay, delayOnTouchOnly: true, touchStartThreshold: 5}),
                 onEnd: this.onSort.bind(this),
                 onChoose: this.onSortChoose.bind(this)
             })

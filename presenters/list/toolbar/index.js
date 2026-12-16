@@ -166,6 +166,20 @@ customElements.define('b-list-toolbar', class extends LitElement{
                 flex-shrink: 0;
             }
 
+            /* pinned filters: they get the room the btns leave (and scroll), down to about one */
+            .scroller:has(b-list-filters[pins]) {
+                flex: 0 100000 auto;
+                min-width: 12em;
+            }
+
+            .scroller:has(b-list-filters[pins]) ~ .after {
+                flex-shrink: 1;
+            }
+
+            .scroller > b-list-filters[pins] {
+                flex-shrink: 1;
+            }
+
             b-list-sort-btn {
                 border-left: none;
                 margin-left: 0;

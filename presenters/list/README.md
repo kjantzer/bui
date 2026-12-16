@@ -275,7 +275,7 @@ The filters btn (or `f`) opens the list's filters:
 - **beside the list** when "Pin as Sidebar" is picked in its ⋯ menu and the list is wide enough (remembered per list, in the browser; it opens again next time if left open)
 - **a sheet** from the bottom on phones
 
-Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back and leaves the panel open. Filters with a few values open in place (and stay open, per browser, until closed, or only until the panel opens again with "Auto Collapse" in its ⋯ menu, for every list), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
+Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back and leaves the panel open. Filters with a few values open in place (and stay open, per browser, until closed, or only until the panel opens again with "Auto Collapse" in its ⋯ menu, for every list), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there (on phones only the pinned ones show).
 
 ```js
 const filters = {

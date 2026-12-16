@@ -274,7 +274,8 @@ export default css`
         .head:not(:hover):not(:has(:focus-visible)) .pin:not([on]) { position: absolute; right: 2rem; opacity: 0; pointer-events: none; }
     }
 
-    @media (hover: none) { .pin:not([on]) { display: none; } }
+    /* touch: on the filter that's open (and any that are pinned) */
+    @media (hover: none) { .filter:not([open]) .pin:not([on]) { display: none; } }
 
     .chev { --size: 1.15rem; transition: transform 160ms; }
     .filter[open] .chev { transform: rotate(90deg); }

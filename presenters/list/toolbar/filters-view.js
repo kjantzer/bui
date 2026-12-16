@@ -106,9 +106,26 @@ customElements.define('b-list-filters', class extends LitElement{
             color: var(--theme);
         }
 
-        /* small: just the filters btn (and its count); the sheet shows the active filters and quick ones */
+        /* small: the filters btn (and its count) and the pinned filters, which scroll sideways in the room there is
+           (see ./index.js); the sheet shows the other active ones */
         @container (max-width: 599px) {
-            b-list-filter-chip,
+            :host {
+                min-width: 0;
+            }
+
+            .pins:not(:empty) {
+                flex: 0 1 auto;
+                min-width: 0;
+                overflow-x: auto;
+                overscroll-behavior-x: contain;
+                scrollbar-width: none;
+                padding-right: .75rem;
+                mask-image: linear-gradient(to left, transparent, #000 .75rem);
+            }
+
+            .pins::-webkit-scrollbar { display: none; }
+
+            b-list-filter-chip:not([pin]),
             .presets-btn {
                 display: none;
             }
@@ -140,7 +157,7 @@ customElements.define('b-list-filters', class extends LitElement{
 
         <span class="pins">
             ${repeat(this.pinnedFilters, filter=>filter.key, filter=>this.renderChip(filter, {pinned: true}))}
-            ${this.pinnedFilters.length > 1 ? html`<b-sortable item="[pin]" @sort-changed=${this.onSortPins}></b-sortable>` : ''}
+            ${this.pinnedFilters.length > 1 ? html`<b-sortable item="[pin]" touchDelay="300" @sort-changed=${this.onSortPins}></b-sortable>` : ''}
         </span>
 
         ${repeat(this.activeFilters, filter=>filter.key, filter=>this.renderChip(filter))}
@@ -171,6 +188,8 @@ customElements.define('b-list-filters', class extends LitElement{
 
     // re-render as the saved presets load / change
     updated(){
+        this.toggleAttribute('pins', this.pinnedFilters.length > 0) // (the toolbar makes room for them)
+
         let el = this.presetsEl
         if( el && el != this.__presetsEl ){
             this.__presetsEl?.coll.off('update reset sync change', this.onFilterChange)
