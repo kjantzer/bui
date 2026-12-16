@@ -126,12 +126,16 @@ export default class IconElement extends HTMLElement {
 		}
 	}
 
-	static get observedAttributes() { return ['name']; }
+	static get observedAttributes() { return ['name', 'spin']; }
 	
 	attributeChangedCallback(name, oldValue, newValue){
 		
 		if( name === 'name' )
 			this._setSVG()
+
+		// Safari can keep the spin going after its style is gone (the icon turns forever), so end it ourselves
+		if( name === 'spin' && newValue === null )
+			this._svg?.getAnimations?.().forEach(a=>a.cancel())
 	}
 	
 	get name(){ return this.getAttribute('name')}
