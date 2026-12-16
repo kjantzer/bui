@@ -1,5 +1,5 @@
 /*
-    The filters panel's "Saved Filters" page: saved filters (presets), and the filters used before (history)
+    The filters panel's "Saved" page (presets), and its "History" page: the filters used before
 
     Picking one replaces the filters and applies right away; "add" merges it into what's set (applied with the rest)
 */
@@ -11,6 +11,7 @@ import {edit as editPreset} from '../filter-saved-presets/models'
 import '../../../../elements/sortable'
 
 export const PRESETS = '__presets'
+export const HISTORY = '__history'
 
 const TYPES = {
     private: ['lock', 'Only you see it'],
@@ -22,6 +23,7 @@ const HISTORY_SHOWN = 10
 export default Base=>class extends Base {
 
     get hasPresets(){ return this.source?.opts?.presets !== false }
+    get hasHistory(){ return this.source?.opts?.history !== false }
 
     // (rendered hidden: tracks the saved presets and which one is applied)
     get presetsEl(){
@@ -39,20 +41,35 @@ export default Base=>class extends Base {
         return !this.matchingPreset && this.draft.length ? this.presetsEl?.model : null
     }
 
+    // saved filters and history, side by side (or the one the list has)
     renderSavedRow(){
+        if( !this.hasPresets && !this.hasHistory ) return ''
+        return html`<div class="saved-row">${this.renderSavedBtn()}${this.renderHistoryBtn()}</div>`
+    }
+
+    renderSavedBtn(){
         if( !this.hasPresets ) return ''
         let match = this.matchingPreset
         let from = this.changedPreset
         let name = (match || from)?.get('name')
 
         return html`
-            <button class="saved" nav @click=${()=>this.openPage(PRESETS)}>
+            <button class="saved" nav page=${PRESETS} ?active=${!!name} title=${name || 'Saved filters'} @click=${()=>this.openPage(PRESETS)}>
                 <b-icon name="filter_presets"></b-icon>
                 <span class="text">
-                    <b-text clip ?semibold=${!!name}>${name || 'Saved Filters'}</b-text>
+                    <b-text clip ?semibold=${!!name}>${name || 'Saved'}</b-text>
                     ${from?html`<b-text xs class="changed-tag">Changed</b-text>`:''}
                 </span>
-                <b-icon name="chevron_right" class="chev"></b-icon>
+            </button>
+        `
+    }
+
+    renderHistoryBtn(){
+        if( !this.hasHistory ) return ''
+        return html`
+            <button class="saved" nav page=${HISTORY} title="Filters used before" @click=${()=>this.openPage(HISTORY)}>
+                <b-icon name="history"></b-icon>
+                <span class="text">History</span>
             </button>
         `
     }
@@ -65,21 +82,19 @@ export default Base=>class extends Base {
             <div class="scroll">
                 ${this.renderPresetStatus()}
 
-                ${builtIn.length?html`
+                ${builtIn.length?html`<section>
                     <div class="group">Built in</div>
                     ${builtIn.map(p=>this.renderPick({name: p.label, summary: p.description, filters: p.filters}))}
-                `:''}
+                </section>`:''}
 
                 ${(coll?.groups || []).map(([group, models])=>html`
-                    <div>
-                        <div class="group">${group || 'Saved'}</div>
+                    <section>
+                        ${group || builtIn.length || coll.groups.length > 1 ? html`<div class="group">${group || 'Other'}</div>` : ''}
                         ${models.map(m=>this.renderPreset(m))}
                         ${models.length > 1 ? html`<b-sortable item=".preset" handle=".handle"
                             @sort-changed=${e=>this.onSortPresets(e, models)}></b-sortable>` : ''}
-                    </div>
+                    </section>
                 `)}
-
-                ${this.renderHistory()}
             </div>
         `
     }
@@ -254,20 +269,18 @@ export default Base=>class extends Base {
     */
     renderHistory(){
         let entries = historyEntries(this.source)
-        if( !entries.length ) return ''
+        if( !entries.length ) return html`<div class="note">Filters you use on this list will show here.</div>`
 
         let q = (this.historyQuery||'').trim().toLowerCase()
         let found = q ? entries.filter(d=>d.search.includes(q)) : entries
         let shown = q || this.allHistory ? found : found.slice(0, HISTORY_SHOWN)
         let current = this.source.length ? this.source.toString() : null
 
-        let day
+        let days = new Map()
+        shown.forEach(d=>days.has(d.day) ? days.get(d.day).push(d) : days.set(d.day, [d]))
+
         return html`
-            <div class="history">
-                <header>
-                    <b-text class="title" semibold>History</b-text>
-                    <b-btn clear pill sm @click=${this.clearHistory}>Clear</b-btn>
-                </header>
+            <div class="scroll history">
                 ${entries.length > HISTORY_SHOWN ? html`
                     <label class="search find">
                         <b-icon name="search"></b-icon>
@@ -276,8 +289,9 @@ export default Base=>class extends Base {
                     </label>
                 ` : ''}
                 ${!shown.length ? html`<div class="empty">Nothing in history matches “${this.historyQuery}”</div>` : ''}
-                ${shown.map(d=>html`
-                    ${d.day != day ? html`<div class="group">${day = d.day}</div>` : ''}
+                ${[...days].map(([day, entries])=>html`<section>
+                    <div class="group">${day}</div>
+                    ${entries.map(d=>html`
                     <div class="preset" ?active=${d.name == current} @contextmenu=${e=>this.historyEntryMenu(e, d)}>
                         <button class="pick" nav @click=${e=>this.pickFilters(d.filters, {merge: e.shiftKey})}>
                             <span class="text">
@@ -287,7 +301,8 @@ export default Base=>class extends Base {
                         </button>
                         <span class="acts"><b-btn clear pill sm icon="more_horiz" class="more" title="Options" @click=${e=>this.historyEntryMenu(e, d)}></b-btn></span>
                     </div>
-                `)}
+                    `)}
+                </section>`)}
                 ${found.length > shown.length ? html`
                     <b-btn clear pill sm color="theme" style="margin: .5rem .75rem" @click=${()=>{ this.allHistory = true; this.requestUpdate() }}>Show All ${found.length}</b-btn>
                 `:''}
@@ -302,10 +317,10 @@ export default Base=>class extends Base {
         let selected = await new Menu([
             {label: 'Apply', icon: 'check', val: 'apply'},
             {label: 'Add to current filters', icon: 'add', val: 'merge'},
-            {label: 'Save...', icon: 'filter_presets', val: 'save'},
+            this.hasPresets ? {label: 'Save...', icon: 'filter_presets', val: 'save'} : null,
             '-',
             {label: 'Remove from History', icon: 'backspace', val: 'remove'}
-        ]).popOver(e.currentTarget.closest?.('.preset')?.querySelector('.more') || e.currentTarget, {align: 'bottom-end'})
+        ].filter(d=>d)).popOver(e.currentTarget.closest?.('.preset')?.querySelector('.more') || e.currentTarget, {align: 'bottom-end'})
 
         if( selected?.val == 'apply' ) this.pickFilters(d.filters)
         if( selected?.val == 'merge' ) this.pickFilters(d.filters, {merge: true})

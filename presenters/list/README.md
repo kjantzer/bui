@@ -271,8 +271,8 @@ class CustomFilterView extends HTMLElement {
 ### Filters panel
 The filters btn (or `f`) opens the list's filters:
 
-- **beside the list** when it's wide enough and has 5 or more filters (it opens again next time if left open)
-- **over the list**, under the btn, when it's narrower or has fewer
+- **over the list**, under the btn
+- **beside the list** when "Pin as Sidebar" is picked in its ⋯ menu and the list is wide enough (remembered per list, in the browser; it opens again next time if left open)
 - **a sheet** from the bottom on phones
 
 Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back and leaves the panel open. Filters with a few values open in place (and stay open, per browser, until closed), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
@@ -306,13 +306,13 @@ const filters = {
 }
 ```
 
-They show under "Saved Filters" in the filters panel. To disable presets, do so in `options`:
+They show under "Saved" in the filters panel, with the filters used before (kept per browser) under "History". To turn either off, do so in `options`:
 
 ```js
 const filters = {
     options: {
         presets: false,
-        history: false // turn history button off
+        history: false
     }
 }
 ```

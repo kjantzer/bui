@@ -20,10 +20,13 @@ export default css`
     /* over the list, under the filters btn */
     :host([mode="float"]) {
         width: min(340px, 94vw);
-        max-height: min(640px, 78vh);
+        --float-height: min(640px, 78vh);
     }
 
-    :host([mode="float"][paged]) { height: min(560px, 78vh); }
+    /* (a page is as tall as a long list of filters, so going between them doesn't resize it. The limit is on the stack
+       as the popover sets the panel's own max-height: the room there is) */
+    :host([mode="float"]) .stack { max-height: calc(var(--float-height) - 2.9rem); }
+    :host([mode="float"][paged]) .stack { flex-basis: calc(var(--float-height) - 2.9rem); }
 
     :host([mode="sheet"]) {
         height: 100%;
@@ -36,6 +39,7 @@ export default css`
         min-height: 0;
         display: grid;
         grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+        position: relative;
         overflow: hidden;
     }
 
@@ -54,7 +58,10 @@ export default css`
         transition: transform 220ms cubic-bezier(.2, .8, .2, 1), visibility 0s 220ms;
     }
 
+    /* (out of the flow, so a short list of filters isn't as tall as the last page shown) */
     .stack > .page {
+        position: absolute;
+        inset: 0;
         transform: translateX(100%);
         visibility: hidden;
         z-index: 2;
@@ -77,14 +84,24 @@ export default css`
         padding: .25rem .4rem .25rem 1rem;
     }
 
+    .top { border-bottom: solid 1px rgba(var(--theme-text-rgb), .16); }
+
+
+    /* (reads as one bar with the list's header beside it; see ../../header.js) */
+    :host([mode="dock"]) .top {
+        min-height: 43px;
+        background: var(--divider-bgd, var(--theme-bgd-accent));
+        border-color: var(--border-color, rgba(var(--theme-text-rgb), .1));
+    }
+
     :host([mode="sheet"]) .top { padding-top: 1rem; } /* (room for the sheet's handle) */
 
     header .title { flex: 1; min-width: 0; }
 
     /* a filter's page: its name goes back */
     .page > header {
-        min-height: 2.4rem;
-        padding: 0 .4rem .25rem;
+        min-height: 2.6rem;
+        padding: .25rem .4rem;
         border-bottom: solid 1px var(--theme-bgd-accent);
     }
 
@@ -107,7 +124,7 @@ export default css`
     header b-btn[icon="push_pin"] { color: var(--theme-text-accent); }
     header b-btn[active] { color: var(--theme); }
 
-    .find { margin: 0 .75rem .5rem; flex-shrink: 0; }
+    .find { margin: .6rem .75rem; flex-shrink: 0; }
 
     .scroll {
         flex: 1;
@@ -128,16 +145,34 @@ export default css`
 
     .page-body > * { width: 100% !important; max-width: none !important; }
 
-    /* which saved filters are on */
+    .main > .scroll:first-child { padding-top: .4rem; } /* (no search above) */
+
+    /* saved filters (which are on), and history */
+    .saved-row {
+        display: flex;
+        gap: .4rem;
+        margin: 0 .75rem;
+    }
+
+    /* (pills, like the search above them) */
     .saved {
+        flex: 1 1 0;
+        min-width: 0;
         display: flex;
         align-items: center;
-        gap: .6rem;
-        width: calc(100% - .8rem);
-        margin: 0 .4rem .25rem;
-        padding: .45rem .6rem;
-        border-radius: .5rem;
+        justify-content: center;
+        gap: .4rem;
+        min-height: var(--filter-row, 2rem);
+        padding: .2rem .8rem;
+        border-radius: 2em;
+        background: var(--theme-bgd-accent);
+        font-size: .9rem;
     }
+
+    .saved .text { flex: 0 1 auto; }
+    .saved > b-icon { --size: 1.05rem; }
+
+    .saved[active] > b-icon { color: var(--theme); }
 
     .saved > b-icon, .chev { color: var(--theme-text-accent); flex-shrink: 0; }
 
@@ -151,10 +186,13 @@ export default css`
 
     .scroll > section > .group {
         padding: .8rem 1rem .35rem;
-        font-size: .85rem;
+        font-size: var(--font-size-xs);
+        text-transform: uppercase;
         font-weight: 700;
         color: var(--theme-text);
     }
+
+    .scroll > section > .preset:first-child { margin-top: .4rem; } /* (no heading) */
 
     /* a filter: its name, with what's picked under it (unless its values are showing) */
     .filter {
@@ -182,7 +220,8 @@ export default css`
     }
 
     @media (hover) {
-        .filter > .head:hover, .saved:hover { background: var(--theme-bgd-accent); }
+        .filter > .head:hover { background: var(--theme-bgd-accent); }
+        .saved:hover { background: var(--theme-bgd-accent2); }
     }
 
     .filter[active] .name { font-weight: 600; }
@@ -239,19 +278,25 @@ export default css`
     .chev { --size: 1.15rem; transition: transform 160ms; }
     .filter[open] .chev { transform: rotate(90deg); }
 
-    /* open in place: a box around its name and values, so it's clear whose they are */
-    .filter[open] {
-        margin-block: .35rem;
-        box-shadow: inset 0 0 0 1px rgba(var(--theme-text-rgb), .14);
+    /* open in place: its name is tinted and stays at the top while its values scroll by; nothing in the row moves */
+    .filter[open] > .head {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        border-radius: 0;
+        background: var(--theme-bgd); /* (values don't show in its corners) */
     }
 
-    .filter[open] .name { font-weight: 700; }
-    .filter[open] .chev { color: var(--theme-text); }
-
-    .filter > .inline {
-        padding: .25rem 0 .4rem;
-        border-top: solid 1px rgba(var(--theme-text-rgb), .1);
+    .filter[open] > .head::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: .5rem;
+        background: var(--theme-bgd-accent);
     }
+
+    .filter > .inline { padding: .25rem 0 .6rem; }
 
     /* changed, not applied yet */
     .dot {

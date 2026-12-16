@@ -1,10 +1,10 @@
 /*
     List filters panel: every filter in one place
 
-    Where it shows depends on the room there is:
-    - `dock`: beside the list (under its toolbar, left of any `sidebar:left`); stays open while you work, and is
-      remembered per list in this browser
-    - `float`: over the list, under the filters btn, when the list is narrow or only has a few filters (DOCK_MIN_*)
+    Where it shows:
+    - `float`: over the list, under the filters btn
+    - `dock`: beside the list (under its toolbar, left of any `sidebar:left`), for lists where the person chose "Pin as
+      Sidebar" (remembered per list in this browser) and there's room for it; stays open while they work
     - `sheet`: a bottom sheet on phones and touch-only tablets
 
     Changes are made to a draft (see `createDraft` in ../../data/filters.js), so the list stays as it is until Apply
@@ -35,12 +35,14 @@ import '../filter-view/values'
 import rowStyles from '../filter-view/styles'
 import {listValues, stateOf, setValue, renderPicked, renderValue, isUnset, plain, highlight} from '../filter-view/selections'
 import styles from './styles'
-import Saved, {PRESETS} from './saved'
+import Saved, {PRESETS, HISTORY} from './saved'
 
 export {PRESETS}
 
+const isOwnPage = key=>[PRESETS, HISTORY].includes(key) // (not a filter's)
+
 const DOCK_MIN_WIDTH = 820 // px the list needs
-const DOCK_MIN_FILTERS = 5 // (fewer float)
+const FEW_FILTERS = 5 // (fewer aren't searched or grouped)
 
 // the list's width, without its own left sidebar (ex: print orders' inventory)
 // (measured by the column, since what's slotted can also be laid over the list, ex: an uploader)
@@ -54,6 +56,7 @@ const MATCHES = 40
 const EDGE = 24 // px from the sheet's left edge where a swipe goes back
 
 const openKey = filters=>`b-list:${filters.key}:filters:open`
+const sidebarKey = filters=>`b-list:${filters.key}:filters:sidebar`
 const expandedKey = filters=>`b-list:${filters.key}:filters:expanded`
 const visible = filters=>filters.map(f=>f).filter(f=>f.attrs.show !== false)
 
@@ -62,7 +65,7 @@ export default class FiltersPanel extends Saved(LitElement) {
     static properties = {
         mode: {type: String, reflect: true},
         query: {type: String},
-        page: {type: String}, // key of the filter (or PRESETS) on its own page
+        page: {type: String}, // key of the filter (or PRESETS, HISTORY) on its own page
         loading: {type: String}, // key of the filter whose values are loading
         hinted: {type: String} // key of the filter being pointed at (see `renderHint`)
     }
@@ -71,9 +74,13 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     static canDock(filters){
         let list = filters.list
-        return !device.isSmall && !!list?.filtersDock
-            && roomFor(list) >= DOCK_MIN_WIDTH
-            && visible(filters).length >= DOCK_MIN_FILTERS
+        return !device.isSmall && !!list?.filtersDock && roomFor(list) >= DOCK_MIN_WIDTH
+    }
+
+    // chosen to show beside the list
+    static isSidebar(filters){
+        try{ if( filters.key ) return !!localStorage.getItem(sidebarKey(filters)) }catch(err){}
+        return !!filters.__sidebar
     }
 
     // opens (or goes to a filter in) the filters for a list; `filter`: key of a filter to show, on its own page
@@ -107,7 +114,7 @@ export default class FiltersPanel extends Saved(LitElement) {
     static restore(filters, target){
         let open
         try{ open = filters.key && localStorage.getItem(openKey(filters)) }catch(err){}
-        if( open && FiltersPanel.canDock(filters) && !filters.__panel?.isOpen )
+        if( open && FiltersPanel.isSidebar(filters) && FiltersPanel.canDock(filters) && !filters.__panel?.isOpen )
             FiltersPanel.open(filters, target, {focus: false})
     }
 
@@ -150,8 +157,9 @@ export default class FiltersPanel extends Saved(LitElement) {
     */
     place(){
         let touch = device.isSmall || device.isTouchOnly
-        this.mode = FiltersPanel.canDock(this.source) ? 'dock' : touch ? 'sheet' : 'float'
+        this.mode = FiltersPanel.isSidebar(this.source) && FiltersPanel.canDock(this.source) ? 'dock' : touch ? 'sheet' : 'float'
         this.isOpen = true
+        this.style.maxHeight = '' // (left from when it was in a popover)
 
         if( this.mode == 'dock' ){
             this.source.list.filtersDock.appendChild(this)
@@ -178,6 +186,25 @@ export default class FiltersPanel extends Saved(LitElement) {
             })
 
         this.source.emit('panel', true)
+    }
+
+    // beside the list, or over it; moved as it is, so changes not applied yet are kept
+    setSidebar(on){
+        this.source.__sidebar = on // (a list without a key isn't remembered)
+        try{
+            if( this.source.key )
+                on ? localStorage.setItem(sidebarKey(this.source), '1') : localStorage.removeItem(sidebarKey(this.source))
+        }catch(err){}
+
+        this.remember(false)
+        this.moving = true
+        if( this.mode == 'dock' ) this.remove()
+        else if( this.mode == 'sheet' ) this.panel?.close()
+        else this.popOver?.close()
+        this.moving = false
+
+        this.hidden = false
+        this.place()
     }
 
     // (docked) hidden while the list is too narrow for it; it can be opened over the list instead
@@ -209,6 +236,7 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     // closing applies the changes
     didClose(){
+        if( this.moving ) return
         this.isOpen = false
         this.draft.applyToSource()
         this.source.emit('panel', false)
@@ -305,6 +333,16 @@ export default class FiltersPanel extends Saved(LitElement) {
         if( by ) scroller.scrollBy({top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
     }
 
+    // closes a filter; when its values had scrolled up under its name, the name stays where it is
+    async collapse(key){
+        this.setExpanded(key, false)
+        await this.updateComplete
+        let el = this.filterEl(key)
+        let scroller = el?.closest('.scroll')
+        let above = scroller ? scroller.getBoundingClientRect().top - el.getBoundingClientRect().top : 0
+        if( above > 0 ) scroller.scrollTop -= above
+    }
+
     // filters open in place stay open until they're closed again (per list and browser)
     setExpanded(key, open){
         open ? this.expanded.add(key) : this.expanded.delete(key)
@@ -328,7 +366,7 @@ export default class FiltersPanel extends Saved(LitElement) {
     }
 
     async openPage(key){
-        if( key != PRESETS && !this.draft.get(key) ) return
+        if( !isOwnPage(key) && !this.draft.get(key) ) return
         this.query = ''
         this.page = this.lastPage = key
         await this.load(this.draft.get(key))
@@ -340,7 +378,7 @@ export default class FiltersPanel extends Saved(LitElement) {
         let key = this.page
         this.page = null
         await this.updateComplete
-        let el = key == PRESETS ? this.renderRoot.querySelector('.saved') : this.filterEl(key)?.querySelector('.open')
+        let el = isOwnPage(key) ? this.renderRoot.querySelector(`.saved[page="${key}"]`) : this.filterEl(key)?.querySelector('.open')
         el?.focus({preventScroll: true})
     }
 
@@ -356,7 +394,7 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     clickFilter(filter){
         if( !this.isInline(filter) ) return this.openPage(filter.key)
-        if( this.expanded.has(filter.key) ) this.setExpanded(filter.key, false)
+        if( this.expanded.has(filter.key) ) this.collapse(filter.key)
         else this.goTo(filter.key)
     }
 
@@ -403,7 +441,7 @@ export default class FiltersPanel extends Saved(LitElement) {
 
             <div class="stack" ?paged=${!!this.page}>
                 <section class="main" ?inert=${!!this.page}>
-                    ${this.filters.length >= DOCK_MIN_FILTERS ? html`
+                    ${this.filters.length >= FEW_FILTERS ? html`
                         <label class="search find">
                             <b-icon name="search"></b-icon>
                             <input type="text" nav class="find-input" placeholder="Find a filter or value" aria-label="Find a filter or value"
@@ -435,7 +473,7 @@ export default class FiltersPanel extends Saved(LitElement) {
     // what's applied first, then by group (a filter doesn't move while it's being changed, only once applied)
     get groups(){
         let filters = this.filters
-        if( filters.length < DOCK_MIN_FILTERS ) return [['', filters]]
+        if( filters.length < FEW_FILTERS ) return [['', filters]]
 
         let on = filters.filter(f=>this.source.get(f.key)?.isActive)
         let grouped = filters.some(f=>f.attrs.group)
@@ -478,7 +516,7 @@ export default class FiltersPanel extends Saved(LitElement) {
                         </span>
                         ${filter.key in this.draft.changes ? html`<span class="dot" title="Not applied yet"></span>` : ''}
                     </button>
-                    ${this.hinted == filter.key && !open ? this.renderHint(filter) : ''}
+                    ${this.hinted == filter.key ? this.renderHint(filter) : ''}
                     <button class="act pin" ?on=${pinned} title=${pinned ? 'Unpin from toolbar' : 'Pin to toolbar (always shown)'}
                         @click=${()=>this.togglePin(filter)}><b-icon name="push_pin"></b-icon></button>
                     ${active?html`<button class="act" title="Clear ${filter.label}" @click=${()=>filter.value = null}><b-icon name="close"></b-icon></button>`:''}
@@ -491,13 +529,13 @@ export default class FiltersPanel extends Saved(LitElement) {
 
     renderPage(key){
         let filter = this.draft.get(key)
-        if( key != PRESETS && !filter ) return ''
+        if( !isOwnPage(key) && !filter ) return ''
 
         return html`
             <header>
                 <button class="back" title="Back to all filters" @click=${this.back}>
                     <b-icon name="chevron_left"></b-icon>
-                    <b-text semibold clip>${filter ? filter.label : 'Saved Filters'}</b-text>
+                    <b-text semibold clip>${filter ? filter.label : key == HISTORY ? 'History' : 'Saved'}</b-text>
                 </button>
                 ${filter?html`
                     ${filter.isActive?html`<b-btn clear pill sm @click=${()=>filter.value = null}>Clear</b-btn>`:''}
@@ -505,9 +543,11 @@ export default class FiltersPanel extends Saved(LitElement) {
                         title=${this.source.isPinned(key) ? 'Unpin from toolbar' : 'Pin to toolbar (always shown)'}
                         @click=${()=>this.togglePin(filter)}></b-btn>
                 `:''}
+                ${key == HISTORY && this.source.history.size ? html`<b-btn clear pill sm @click=${this.clearHistory}>Clear</b-btn>`:''}
             </header>
             <div class="page-body" tabindex="-1">
-                ${!filter ? this.renderSavedPage()
+                ${key == HISTORY ? this.renderHistory()
+                : !filter ? this.renderSavedPage()
                 : this.loading == key ? html`<div class="empty"><b-spinner></b-spinner></div>`
                 : this.viewIn('page', filter) ? this.renderFilterView(filter, {page: true}) : ''}
             </div>
@@ -540,22 +580,22 @@ export default class FiltersPanel extends Saved(LitElement) {
             return html`<div class="empty">No filters or values match “${this.query}”</div>`
 
         return html`
-            ${filters.length?html`
+            ${filters.length?html`<section>
                 <div class="group">Filters</div>
                 ${filters.map(f=>this.renderFilter(f, {label: highlight(f.label, q)}))}
-            `:''}
-            ${presets.length?html`
-                <div class="group">Saved Filters</div>
+            </section>`:''}
+            ${presets.length?html`<section>
+                <div class="group">Saved</div>
                 ${presets.map(m=>this.renderPreset(m))}
-            `:''}
-            ${values.map(({filter, values})=>html`
+            </section>`:''}
+            ${values.map(({filter, values})=>html`<section>
                 <div class="group">${filter.label}</div>
                 ${values.map(v=>renderValue(v, v.custom ? {on: v.selected} : stateOf(filter, v), {
                     radio: !filter.isMulti,
                     label: typeof v.label == 'string' && !v.label.includes('<') ? highlight(v.label, q) : undefined,
                     onPick: (v, selection)=>v.custom ? filter.value = v.selected ? null : v.val : setValue(filter, v, selection)
                 }))}
-            `)}
+            </section>`)}
         `
     }
 
@@ -724,12 +764,19 @@ export default class FiltersPanel extends Saved(LitElement) {
         Import / export
     */
     async moreMenu(e){
+        let pinned = FiltersPanel.isSidebar(this.source)
         let selected = await new Menu([
+            ...(pinned || FiltersPanel.canDock(this.source) ? [
+                {label: pinned ? 'Unpin Sidebar' : 'Pin as Sidebar', icon: 'sidebar_close', val: 'sidebar',
+                    description: pinned ? 'Show filters over this list' : 'Show filters beside this list'},
+                '-'
+            ] : []),
             {label: 'Import Filters', icon: 'upload', description: 'From an exported file', val: 'import'},
             {label: 'Export Filters', icon: 'download', description: 'A file to share or import later', val: 'export',
                 disabled: !this.draft.length}
         ]).popOver(e.currentTarget, {align: 'bottom-end'})
 
+        if( selected?.val == 'sidebar' ) this.setSidebar(!pinned)
         if( selected?.val == 'import' ) this.renderRoot.querySelector('input[type="file"]').click()
         if( selected?.val == 'export' ) this.exportFilters()
     }

@@ -10,7 +10,7 @@ import '../../../elements/sortable'
 /*
     List filters in the toolbar
 
-    - Filters btn (with how many are on): opens (or closes) the filters panel: beside the list, over it, or a sheet
+    - Filters btn (with how many are on, when there's no room for their chips): opens (or closes) the filters panel: beside the list, over it, or a sheet
       on phones (see ./filters-panel)
     - Saved Filters btn (desktop, when the list has saved presets): opens the panel to them
     - pinned filters first, always shown (even when not applied); drag to reorder, right-click to unpin
@@ -48,7 +48,7 @@ customElements.define('b-list-filters', class extends LitElement{
             position: relative;
         }
 
-        /* active count: a badge floating on the corner (the btn stays the same size) */
+        /* active count, only when the chips don't fit (see below): a badge floating on the corner (the btn stays the same size) */
         .filters {
             position: relative;
             display: inline-flex;
@@ -61,7 +61,7 @@ customElements.define('b-list-filters', class extends LitElement{
             position: absolute;
             top: .1em;
             right: .05em;
-            display: inline-grid;
+            display: none;
             place-items: center;
             min-width: 1.45em;
             height: 1.45em;
@@ -112,6 +112,8 @@ customElements.define('b-list-filters', class extends LitElement{
             .presets-btn {
                 display: none;
             }
+
+            .filters .count { display: inline-grid; }
         }
     `}
 
