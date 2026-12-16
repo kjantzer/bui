@@ -5,7 +5,7 @@
     - `float`: over the list, under the filters btn
     - `dock`: beside the list (under its toolbar, left of any `sidebar:left`), for lists where the person chose "Pin as
       Sidebar" (remembered per list in this browser) and there's room for it; stays open while they work
-    - `sheet`: a bottom sheet on phones and touch-only tablets
+    - `sheet`: a bottom sheet on phones and touch-only tablets (swiped down to close)
 
     Changes are made to a draft (see `createDraft` in ../../data/filters.js), so the list stays as it is until Apply
     (or closing it). Cancel puts them back (and leaves it open).
@@ -449,7 +449,7 @@ export default class FiltersPanel extends Saved(LitElement) {
             <header class="top">
                 <b-text class="title" display>Filters</b-text>
                 ${!this.page && !this.draft.isReset ? html`<b-btn clear pill sm @click=${this.clearAll}>Reset</b-btn>`:''}
-                ${count && !sheet ? html`
+                ${count ? html`
                     <b-btn clear pill sm class="cancel" title="Put the filters back" @click=${this.cancel}>Cancel</b-btn>
                     <b-btn pill sm color="theme" class="apply" title=${applyLabel} @click=${()=>this.apply()}>Apply ${count}</b-btn>
                 `:html`
@@ -476,15 +476,6 @@ export default class FiltersPanel extends Saved(LitElement) {
                 </section>
                 <section class="page" ?inert=${!this.page}>${page ? this.renderPage(page) : ''}</section>
             </div>
-
-            ${sheet ? html`
-                <footer>
-                    ${count?html`<b-btn clear pill @click=${this.cancel}>Cancel</b-btn>`:''}
-                    <b-btn pill color="theme" class="apply" @click=${()=>this.apply()}>
-                        ${count ? applyLabel : 'Done'}
-                    </b-btn>
-                </footer>
-            `:''}
 
             ${this.hasPresets?html`<b-list-filters-saved hidden .filters=${this.draft}></b-list-filters-saved>`:''}
         `

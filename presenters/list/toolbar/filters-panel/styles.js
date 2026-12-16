@@ -94,7 +94,7 @@ export default css`
         border-color: var(--border-color, rgba(var(--theme-text-rgb), .1));
     }
 
-    :host([mode="sheet"]) .top { padding-top: 1rem; } /* (room for the sheet's handle) */
+    :host([mode="sheet"]) .top { padding-top: 1rem; min-height: 3.75rem; } /* (room for the sheet's handle; the same height whichever btns it has) */
 
     header .title { flex: 1; min-width: 0; }
 
@@ -310,21 +310,11 @@ export default css`
         background: var(--orange, #f59e0b);
     }
 
-    /* (phones; elsewhere the header has Cancel and Apply) */
-    footer {
-        flex-shrink: 0;
-        display: flex;
-        align-items: center;
-        gap: .5rem;
-        padding: .6rem .75rem;
-        padding-bottom: calc(.6rem + env(safe-area-inset-bottom, 0px));
-        border-top: solid 1px var(--theme-bgd-accent);
-        background: var(--theme-bgd);
-    }
-
-    footer .apply { flex: 1; }
     .top .apply { margin: 0 .35rem 0 .15rem; }
-    footer b-btn { --b-btn-height: 2.75rem; }
+
+    /* touch: easier to hit, and the last ones scroll clear of the bottom of the screen */
+    :host([mode="sheet"]) .top b-btn:not([icon]) { --b-btn-height: 2.25rem; }
+    :host([mode="sheet"]) :is(.scroll, .page-body) { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
 
     b-list-filters-saved { display: none; }
 
