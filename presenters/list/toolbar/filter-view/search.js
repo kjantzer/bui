@@ -124,7 +124,7 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
                     ${shown.map(d=>renderValue(
                         {...d, label: d.toolbarLabel || d.label, description: null, selections: this.selections},
                         {on: true, selection: d.selection, not: this.selections?.length == 2 && d.selection == this.selections[1]},
-                        {onPick: (v, selection)=>selection === false ? this.remove(d) : this.setSelection(d, selection)}
+                        {onPick: (v, selection)=>selection === false ? this.takeOut(d) : this.setSelection(d, selection)}
                     ))}
                 `:''}
 
@@ -204,7 +204,8 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
     }
 
     // a typed value goes back in the input(s), so it can be changed and added again
-    remove(d){
+    // (not `remove`: that is how the element itself is taken off the page)
+    takeOut(d){
         let index = this._values.findIndex(v=>v.val == d.val)
         this.setSelection(d, false)
 
