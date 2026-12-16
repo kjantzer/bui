@@ -448,7 +448,7 @@ export default class FiltersPanel extends Saved(LitElement) {
         return html`
             <header class="top">
                 <b-text class="title" display>Filters</b-text>
-                ${this.draft.length && !this.page ? html`<b-btn clear pill sm @click=${this.clearAll}>Clear All</b-btn>`:''}
+                ${!this.page && !this.draft.isReset ? html`<b-btn clear pill sm @click=${this.clearAll}>Reset</b-btn>`:''}
                 ${count && !sheet ? html`
                     <b-btn clear pill sm class="cancel" title="Put the filters back" @click=${this.cancel}>Cancel</b-btn>
                     <b-btn pill sm color="theme" class="apply" title=${applyLabel} @click=${()=>this.apply()}>Apply ${count}</b-btn>

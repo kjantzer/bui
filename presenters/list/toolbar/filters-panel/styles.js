@@ -150,29 +150,30 @@ export default css`
     /* saved filters (which are on), and history */
     .saved-row {
         display: flex;
-        gap: .4rem;
-        margin: 0 .75rem;
+        gap: .25rem;
+        margin: 0 .4rem; /* (icons line up with the filters' names) */
     }
 
-    /* (pills, like the search above them) */
+    /* (look like clear pill btns; a preset's name is cut off before History is) */
     .saved {
-        flex: 1 1 0;
+        flex: 0 1 auto;
         min-width: 0;
         display: flex;
         align-items: center;
-        justify-content: center;
-        gap: .4rem;
+        gap: .35rem;
         min-height: var(--filter-row, 2rem);
-        padding: .2rem .8rem;
+        padding: .2rem .7rem .2rem .6rem;
         border-radius: 2em;
-        background: var(--theme-bgd-accent);
-        font-size: .9rem;
+        font-size: .85rem;
+        font-weight: 600;
     }
+
+    .saved:last-child { flex-shrink: 0; max-width: 100%; }
 
     .saved .text { flex: 0 1 auto; }
     .saved > b-icon { --size: 1.05rem; }
 
-    .saved[active] > b-icon { color: var(--theme); }
+    .saved[active], .saved[active] > b-icon { color: var(--theme); }
 
     .saved > b-icon, .chev { color: var(--theme-text-accent); flex-shrink: 0; }
 
@@ -221,7 +222,7 @@ export default css`
 
     @media (hover) {
         .filter > .head:hover { background: var(--theme-bgd-accent); }
-        .saved:hover { background: var(--theme-bgd-accent2); }
+        .saved:hover { background: var(--theme-bgd-accent); }
     }
 
     .filter[active] .name { font-weight: 600; }

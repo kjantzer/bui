@@ -149,6 +149,9 @@ export default class Filters extends Map {
             this.emit('reset')
     }
 
+    // nothing for `reset()` to change (filters may still be applied: their defaults)
+    get isReset(){ return this.map(filter=>filter.isReset).every(v=>v) }
+
     toString(){
         let active = []
         this.forEach(filter=>{
@@ -731,6 +734,21 @@ export class Filter {
 
         let first = this.values[0]
         return first ? first.val : null
+    }
+
+    // unset counts too, unless a `defaultVal` is defined (lists don't start with the implied ones, ex: the first value)
+    get isReset(){
+        if( this.attrs.neverReset ) return true
+
+        let unset = v=>unsetValues.includes(Array.isArray(v) ? v[0] : v)
+        let val = this.rawValue
+        if( unset(val) ) return !this.attrs.defaultVal || unset(this.attrs.defaultVal)
+
+        let defaultVal = this.defaultVal
+        if( unset(defaultVal) ) return false
+
+        // (conformed, as it would be when set, ex: an array when `multi`)
+        return isSame(val, defaultVal) || isSame(val, this._conformValue(clone(defaultVal)))
     }
 
     // what's picked, for display: [{label, selection, not}] (`selection` only when it says something, ex: "Not")

@@ -57,7 +57,7 @@ export default Base=>class extends Base {
             <button class="saved" nav page=${PRESETS} ?active=${!!name} title=${name || 'Saved filters'} @click=${()=>this.openPage(PRESETS)}>
                 <b-icon name="filter_presets"></b-icon>
                 <span class="text">
-                    <b-text clip ?semibold=${!!name}>${name || 'Saved'}</b-text>
+                    <b-text clip>${name || 'Saved'}</b-text>
                     ${from?html`<b-text xs class="changed-tag">Changed</b-text>`:''}
                 </span>
             </button>
