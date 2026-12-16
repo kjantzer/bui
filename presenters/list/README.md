@@ -275,16 +275,19 @@ The filters btn (or `f`) opens the list's filters:
 - **beside the list** when "Pin as Sidebar" is picked in its ⋯ menu and the list is wide enough (remembered per list, in the browser; it opens again next time if left open)
 - **a sheet** from the bottom on phones
 
-Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back and leaves the panel open. Filters with a few values open in place (and stay open, per browser, until closed), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
+Changes are made to a draft and the list updates once, on Apply (or when the panel closes); Cancel puts them back and leaves the panel open. Filters with a few values open in place (and stay open, per browser, until closed, or only until the panel opens again with "Auto Collapse" in its ⋯ menu, for every list), longer ones on their own page with search. Active filters also show as chips in the toolbar, and any filter can be pinned there.
 
 ```js
 const filters = {
     options: {
-        groups: ['Event', 'Dates'], // optional, the headings' order (default: the order they first appear)
+        groups: { // optional headings, for lists with a lot of filters (those not in one are under "Other")
+            'Event': ['status'],
+            'Dates': ['created']
+        },
         pins: true                  // filters with `show: true` start out pinned to the toolbar
     },
-    status: {label: 'Status', group: 'Event', values: [...]},
-    created: {label: 'Created', group: 'Dates', view: 'date'},
+    status: {label: 'Status', values: [...]},
+    created: {label: 'Created', view: 'date'},
     internal: {show: false} // never listed
 }
 ```

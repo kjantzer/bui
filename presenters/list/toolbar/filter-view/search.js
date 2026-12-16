@@ -15,6 +15,7 @@
 */
 import { LitElement, html, css } from 'lit'
 import isLitHTML from '../../../../helpers/lit/isLitHTML'
+import device from '../../../../util/device'
 import styles from './styles'
 import {renderValue, asHTML, plain} from './selections'
 
@@ -123,7 +124,7 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
                     ${shown.map(d=>renderValue(
                         {...d, label: d.toolbarLabel || d.label, description: null, selections: this.selections},
                         {on: true, selection: d.selection, not: this.selections?.length == 2 && d.selection == this.selections[1]},
-                        {onPick: (v, selection)=>this.setSelection(d, selection)}
+                        {onPick: (v, selection)=>selection === false ? this.remove(d) : this.setSelection(d, selection)}
                     ))}
                 `:''}
 
@@ -149,8 +150,8 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
         return html`
             <div class="pair">
                 <label class="search"><input type="text" nav name="name" placeholder=${name} aria-label=${name} @keydown=${this.onPairKey}
-                    @input=${()=>this.requestUpdate()}></label>
-                <label class="search"><input type="text" nav name="value" placeholder=${value} aria-label=${value} @keydown=${this.onPairKey}></label>
+                    @input=${this.onPairInput}></label>
+                <label class="search"><input type="text" nav name="value" placeholder=${value} aria-label=${value} @input=${this.onPairInput} @keydown=${this.onPairKey}></label>
             </div>
             <b-btn pill sm color="theme" style="justify-self: start" ?disabled=${!this.pairInputs[0]?.value.trim()} @click=${this.addPair}>Add</b-btn>
         `
@@ -192,11 +193,44 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
         this.message = ''
         if( !this._values.some(d=>d.val == item.val) ){
             let first = this.opts.selections?.[0]
-            this._values = [...this._values, {...item, selection: first?.val ?? first ?? 'Is'}]
+            let {selection, index} = this._editing || {} // (a changed value goes back where it was)
+            this._values = [...this._values]
+            this._values.splice(index ?? this._values.length, 0, {...item, selection: selection ?? first?.val ?? first ?? 'Is'})
             this.commit()
         }
+        this._editing = null
 
         if( !keep ) this.clear()
+    }
+
+    // a typed value goes back in the input(s), so it can be changed and added again
+    remove(d){
+        let index = this._values.findIndex(v=>v.val == d.val)
+        this.setSelection(d, false)
+
+        let picked = [...this.opts.suggestions || [], ...this.opts.defaultMenu || []].some(v=>(v.val ?? v) == d.val)
+        if( !this.canType || picked || typeof d.val != 'string' ) return
+
+        // (something else is being typed)
+        let typed = this.opts.pair ? this.pairInputs.map(el=>el.value.trim()).filter(s=>s).join(': ') : this.term.trim()
+        if( typed && typed != this._editing?.val ) return
+
+        this._editing = {val: d.val, selection: d.selection, index}
+
+        if( this.opts.pair ){
+            let [, name, value] = d.val.match(/^([^:]*):?\s*(.*)$/s)
+            this.pairInputs[0].value = name.trim()
+            this.pairInputs[1].value = value
+        }else
+            this.term = d.val
+
+        this.requestUpdate()
+        if( device.isSmall || device.isTouchOnly ) return // (the keyboard would cover the list)
+        this.updateComplete.then(()=>{
+            let el = this.opts.pair ? this.pairInputs[1] : this.renderRoot.querySelector('.top input')
+            el?.focus({preventScroll: true})
+            el?.select()
+        })
     }
 
     setSelection(d, selection){
@@ -226,6 +260,11 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
         this.requestUpdate()
     }
 
+    onPairInput(){
+        if( this.pairInputs.every(el=>!el.value.trim()) ) this._editing = null // (starting over)
+        this.requestUpdate()
+    }
+
     onPairKey(e){
         if( e.key != 'Enter' || e.isComposing || !this.pairInputs[0].value.trim() ) return
         e.preventDefault()
@@ -236,6 +275,7 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
     onInput(e){
         this.term = e.target.value
         this.message = ''
+        if( !this.term ) this._editing = null
         if( !this.opts.url ) return
 
         clearTimeout(this._typing)
@@ -307,6 +347,7 @@ customElements.define('b-list-filter-view-search', class extends LitElement{
     clear(){
         clearTimeout(this._typing)
         this._looking = null
+        this._editing = null
         this.term = ''
         this.results = null
         this.loading = false

@@ -58,6 +58,7 @@ const EDGE = 24 // px from the sheet's left edge where a swipe goes back
 const openKey = filters=>`b-list:${filters.key}:filters:open`
 const sidebarKey = filters=>`b-list:${filters.key}:filters:sidebar`
 const expandedKey = filters=>`b-list:${filters.key}:filters:expanded`
+const AUTO_COLLAPSE_KEY = 'b-list:filters:auto-collapse' // (every list)
 const visible = filters=>filters.map(f=>f).filter(f=>f.attrs.show !== false)
 
 export default class FiltersPanel extends Saved(LitElement) {
@@ -83,6 +84,15 @@ export default class FiltersPanel extends Saved(LitElement) {
         return !!filters.__sidebar
     }
 
+    // filters opened in place are closed again the next time the panel opens
+    static get autoCollapse(){
+        try{ return !!localStorage.getItem(AUTO_COLLAPSE_KEY) }catch(err){ return false }
+    }
+
+    static set autoCollapse(on){
+        try{ on ? localStorage.setItem(AUTO_COLLAPSE_KEY, '1') : localStorage.removeItem(AUTO_COLLAPSE_KEY) }catch(err){}
+    }
+
     // opens (or goes to a filter in) the filters for a list; `filter`: key of a filter to show, on its own page
     // (even one that opens in place in the list of filters, so a chip always lands on the same thing)
     static open(filters, target, {filter, focus=true}={}){
@@ -96,7 +106,7 @@ export default class FiltersPanel extends Saved(LitElement) {
             el.hidden = false
             el.query = ''
             el.page = null
-            el.expanded = el.savedExpanded
+            el.expanded = FiltersPanel.autoCollapse ? new Set() : el.savedExpanded
             el.draft.syncFromSource()
             el.place()
         }
@@ -344,8 +354,18 @@ export default class FiltersPanel extends Saved(LitElement) {
     }
 
     // filters open in place stay open until they're closed again (per list and browser)
+    // (or, with "Auto Collapse" on, until the panel opens again)
     setExpanded(key, open){
         open ? this.expanded.add(key) : this.expanded.delete(key)
+        this.saveExpanded()
+    }
+
+    collapseAll(){
+        this.expanded.clear()
+        this.saveExpanded()
+    }
+
+    saveExpanded(){
         this.requestUpdate()
         try{
             if( !this.source.key ) return
@@ -476,15 +496,21 @@ export default class FiltersPanel extends Saved(LitElement) {
         if( filters.length < FEW_FILTERS ) return [['', filters]]
 
         let on = filters.filter(f=>this.source.get(f.key)?.isActive)
-        let grouped = filters.some(f=>f.attrs.group)
-        let groups = new Map([['On now', on], ...(this.source.opts?.groups || []).map(name=>[name, []])])
+        let set = this.source.opts?.groups || [] // names, or {name: [filter keys]}
+        let names = Array.isArray(set) ? set : Object.keys(set)
+        let groupOf = filter=>filter.attrs.group || (names != set && names.find(name=>set[name].includes(filter.key)))
+        let grouped = filters.some(groupOf)
+        let groups = new Map([['On now', on], ...names.map(name=>[name, []])])
 
         filters.forEach(filter=>{
             if( on.includes(filter) ) return
-            let name = filter.attrs.group || (grouped ? 'Other' : 'Filters')
+            let name = groupOf(filter) || (grouped ? 'Other' : 'Filters')
             if( !groups.has(name) ) groups.set(name, [])
             groups.get(name).push(filter)
         })
+
+        // (in the order they're listed)
+        if( names != set ) names.forEach(name=>groups.get(name).sort((a, b)=>set[name].indexOf(a.key) - set[name].indexOf(b.key)))
 
         let shown = [...groups].filter(([name, filters])=>filters.length)
         return shown.length == 1 && !grouped ? [['', shown[0][1]]] : shown
@@ -765,18 +791,29 @@ export default class FiltersPanel extends Saved(LitElement) {
     */
     async moreMenu(e){
         let pinned = FiltersPanel.isSidebar(this.source)
+        let {autoCollapse} = FiltersPanel
+        let anyOpen = this.filters.some(f=>this.expanded.has(f.key) && this.isInline(f))
         let selected = await new Menu([
             ...(pinned || FiltersPanel.canDock(this.source) ? [
                 {label: pinned ? 'Unpin Sidebar' : 'Pin as Sidebar', icon: 'sidebar_close', val: 'sidebar',
                     description: pinned ? 'Show filters over this list' : 'Show filters beside this list'},
                 '-'
             ] : []),
+            {label: 'Collapse All', icon: 'unfold_less', description: 'Close the filters opened in the list', val: 'collapse', disabled: !anyOpen},
+            {label: 'Auto Collapse', icon: autoCollapse ? 'check_box' : 'check_box_outline_blank', val: 'auto-collapse',
+                description: 'Start with them closed each time'},
+            '-',
             {label: 'Import Filters', icon: 'upload', description: 'From an exported file', val: 'import'},
             {label: 'Export Filters', icon: 'download', description: 'A file to share or import later', val: 'export',
                 disabled: !this.draft.length}
         ]).popOver(e.currentTarget, {align: 'bottom-end'})
 
         if( selected?.val == 'sidebar' ) this.setSidebar(!pinned)
+        if( selected?.val == 'collapse' ) this.collapseAll()
+        if( selected?.val == 'auto-collapse' ){
+            FiltersPanel.autoCollapse = !autoCollapse
+            this.saveExpanded() // (what's open now, not from before it was on)
+        }
         if( selected?.val == 'import' ) this.renderRoot.querySelector('input[type="file"]').click()
         if( selected?.val == 'export' ) this.exportFilters()
     }
