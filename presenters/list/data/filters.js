@@ -381,27 +381,45 @@ export default class Filters extends Map {
 
     /*
         Pinned filters: always shown in the toolbar (in this order), even when not applied
-        Saved in this browser; lists that opt in (`options: {pins: true}`) start with their `show: true` filters
+
+        Filters with `pinned: true` start out pinned (with `options: {pins: true}`, the `show: true` ones do too),
+        until the person changes what's pinned, which is saved in this browser. One made `pinned` after that still
+        shows, as they haven't had the chance to unpin it.
     */
     get _pinsKey(){ return this._storeKey+':pins' }
+    get _pinsOfferedKey(){ return this._storeKey+':pins-offered' }
+
+    _readPins(key){
+        try{
+            let keys = this.key && JSON.parse(localStorage.getItem(key))
+            return Array.isArray(keys) ? keys : null
+        }catch(err){ return null }
+    }
+
+    get _predefinedPins(){ return this.map(f=>f).filter(f=>f.attrs.pinned === true).map(f=>f.key) }
 
     get pinned(){
-        if( !this.__pinned ){
-            let keys
-            try{ keys = this.key && JSON.parse(localStorage.getItem(this._pinsKey)) }catch(err){}
+        let keys = this.__pinned ||= this._readPins(this._pinsKey)
 
-            if( !Array.isArray(keys) )
-                keys = this.opts?.pins ? this.map(f=>f).filter(f=>f.attrs.show === true).map(f=>f.key) : []
+        if( !keys )
+            return this.map(f=>f).filter(f=>f.attrs.pinned ?? (this.opts?.pins && f.attrs.show === true)).map(f=>f.key)
 
-            this.__pinned = keys
-        }
+        let offered = this.__pinsOffered ||= this._readPins(this._pinsOfferedKey) || []
+        let added = this._predefinedPins.filter(key=>!offered.includes(key) && !keys.includes(key))
 
-        return this.__pinned.filter(key=>this.get(key)) // (filters can be removed from a list)
+        return [...keys, ...added].filter(key=>this.get(key)) // (filters can be removed from a list)
     }
 
     set pinned(keys){
+        let offered = this.__pinsOffered || this._readPins(this._pinsOfferedKey) || []
+        this.__pinsOffered = [...new Set([...offered, ...this._predefinedPins])]
         this.__pinned = keys
-        try{ if( this.key ) localStorage.setItem(this._pinsKey, JSON.stringify(keys)) }catch(err){}
+        try{
+            if( this.key ){
+                localStorage.setItem(this._pinsKey, JSON.stringify(keys))
+                localStorage.setItem(this._pinsOfferedKey, JSON.stringify(this.__pinsOffered))
+            }
+        }catch(err){}
         this.emit('pinned', keys)
     }
 

@@ -105,6 +105,7 @@ const filters = {
         multi: false, // can more than one value be selected?
         db: false, // true will make the filterBy happen on server instead
         show: null, // set to false to hide; also see "filters panel"
+        pinned: false, // true to start out pinned to the toolbar, until the person unpins it (saved per browser)
         neverReset: false, // can only be reset deliberately; not with global reset()
         summarize: false, // true or function to show number of values selected instead of labels
         onFirstLoad: async (list, filter)=>{
