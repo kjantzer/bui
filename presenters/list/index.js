@@ -13,6 +13,7 @@ import Scrollbars from '../../helpers/scrollbars'
 import '../../helpers/lit/willTakeAction'
 import {isTyping} from '../../util/focus'
 import {hasOpenPopovers} from '../popover'
+import bindScrollAxis from '../../util/scroll-axis'
 
 customElements.define('b-list', class extends LitElement {
 
@@ -784,6 +785,9 @@ customElements.define('b-list', class extends LitElement {
             if( grid.sizeMobile )
                 this.style.setProperty('--grid-size-mobile', grid.sizeMobile)
         }
+
+        // touch: a swipe scrolls up and down or sideways, not both
+        bindScrollAxis(this.list)
 
         // TODO: unbind on disconnect?
         this.selection = new Selection(this.list, this.rowElement, Object.assign({
