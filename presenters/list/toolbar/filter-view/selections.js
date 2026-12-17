@@ -31,8 +31,8 @@ export function stateOf(filter, v){
     }
 }
 
-// sets how a value is picked (`selection`), or removes it (`false`)
-export function setValue(filter, v, selection){
+// sets how a value is picked (`selection`), or removes it (`false`); `only`: in place of everything else picked
+export function setValue(filter, v, selection, {only}={}){
     if( isUnset(v.val) || (Array.isArray(v.val) && selection === false) ) return filter.value = null
     if( Array.isArray(v.val) ) return filter.value = JSON.parse(JSON.stringify(v.val))
 
@@ -42,7 +42,7 @@ export function setValue(filter, v, selection){
 
     if( selection === false )
         entries = entries.filter((entry, i)=>i != at)
-    else if( !filter.isMulti || v.clearsAll )
+    else if( !filter.isMulti || v.clearsAll || only )
         entries = [entry]
     else if( at > -1 )
         entries = entries.map((e, i)=>i == at ? entry : e)
@@ -53,6 +53,13 @@ export function setValue(filter, v, selection){
     }
 
     filter.value = !entries.length ? null : filter.isMulti ? entries : entries[0]
+}
+
+// clicking a value's name: just that one, or nothing when it's already the only one
+export function pickOnly(filter, v){
+    let {on, not} = stateOf(filter, v)
+    let alone = on && !not && (isUnset(v.val) || Array.isArray(v.val) || picked(filter).length == 1)
+    setValue(filter, v, alone ? false : undefined, {only: true})
 }
 
 export const toggle = (filter, v)=>setValue(filter, v, stateOf(filter, v).on ? false : undefined)
@@ -100,7 +107,8 @@ export const plain = v=>String(v.dataTitle || (typeof v.label == 'string' && v.l
 export const asHTML = label=>typeof label == 'string' ? unsafeHTML(label) : label ?? ''
 
 // a value's row; `onPick(v, selection)` (`false`: remove)
-export function renderValue(v, state, {onPick, radio, sub, label}){
+// `onOnly(v)`: clicking the name picks just that one, and the checkbox (or space) adds or removes it; without it, both do
+export function renderValue(v, state, {onPick, onOnly, radio, sub, label}){
     let {on, not} = state
     let two = v.selections?.length == 2
     let pick = (e, selection)=>{
@@ -108,6 +116,7 @@ export function renderValue(v, state, {onPick, radio, sub, label}){
         e.stopPropagation()
         if( !v.disabled ) onPick(v, selection, e)
     }
+    let toggle = e=>pick(e, on ? false : undefined)
     let second = two && selVal(v.selections[1])
     let description = sub ?? v.description
 
@@ -115,8 +124,18 @@ export function renderValue(v, state, {onPick, radio, sub, label}){
         <div class="row" @contextmenu=${e=>two && pick(e, second)}>
             <button class="main" nav role=${radio ? 'radio' : 'checkbox'} aria-checked=${on ? 'true' : 'false'} title=${plain(v)}
                 ?disabled=${v.disabled}
-                @click=${e=>pick(e, on ? false : two && (e.metaKey || e.ctrlKey) ? second : undefined)}>
-                <span class="box" ?on=${on && !not} ?not=${not} ?radio=${radio}>${not ? '' : html`<b-icon name="check"></b-icon>`}</span>
+                @keydown=${e=>onOnly && e.key == ' ' && toggle(e)}
+                @click=${e=>{
+                    if( two && !on && (e.metaKey || e.ctrlKey) ) return pick(e, second)
+                    if( !onOnly ) return toggle(e)
+                    e.preventDefault()
+                    e.stopPropagation()
+                    if( !v.disabled ) onOnly(v, e)
+                }}>
+                <span class="check" ?adds=${!!onOnly} title=${onOnly ? (on ? 'Remove' : 'Add') : plain(v)}
+                    @click=${e=>onOnly && !(two && !on && (e.metaKey || e.ctrlKey)) && toggle(e)}>
+                    <span class="box" ?on=${on && !not} ?not=${not} ?radio=${radio}>${not ? '' : html`<b-icon name="check"></b-icon>`}</span>
+                </span>
                 <span class="text">
                     <span class="label">${label ?? asHTML(v.label)}</span>
                     ${description?html`<span class="sub">${asHTML(description)}</span>`:''}

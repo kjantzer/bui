@@ -293,6 +293,8 @@ const filters = {
 }
 ```
 
+When several values can be picked (`multi`), clicking one's name picks just that one (or clears it, when it's the only one); its checkbox, or the space key, adds or removes it.
+
 A value can have `selections`: two (ex: `['Is', 'Not']`) show a "not" btn, three or more a row of choices.
 
 ### Presets

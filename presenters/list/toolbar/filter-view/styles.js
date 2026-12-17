@@ -85,6 +85,23 @@ export default css`
         .row:hover { background: var(--theme-bgd-accent); }
     }
 
+    /* the checkbox's click area: the row's full height, from its edge to the name */
+    .check {
+        flex-shrink: 0;
+        align-self: stretch;
+        display: grid;
+        place-items: center;
+        margin: -.25rem -.6rem;
+        padding: 0 .6rem;
+    }
+
+    @media (hover) {
+        .check[adds]:hover .box:not([on], [not]) {
+            border-color: var(--theme);
+            background: color-mix(in srgb, var(--theme) 16%, transparent);
+        }
+    }
+
     .box {
         flex-shrink: 0;
         display: grid;

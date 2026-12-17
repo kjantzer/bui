@@ -33,7 +33,7 @@ import device from '../../../../util/device'
 import '../filter-saved-presets'
 import '../filter-view/values'
 import rowStyles from '../filter-view/styles'
-import {listValues, stateOf, setValue, renderPicked, renderValue, isUnset, plain, highlight} from '../filter-view/selections'
+import {listValues, stateOf, setValue, pickOnly, renderPicked, renderValue, isUnset, plain, highlight} from '../filter-view/selections'
 import styles from './styles'
 import Saved, {PRESETS, HISTORY} from './saved'
 
@@ -610,7 +610,8 @@ export default class FiltersPanel extends Saved(LitElement) {
                 ${values.map(v=>renderValue(v, v.custom ? {on: v.selected} : stateOf(filter, v), {
                     radio: !filter.isMulti,
                     label: typeof v.label == 'string' && !v.label.includes('<') ? highlight(v.label, q) : undefined,
-                    onPick: (v, selection)=>v.custom ? filter.value = v.selected ? null : v.val : setValue(filter, v, selection)
+                    onPick: (v, selection)=>v.custom ? filter.value = v.selected ? null : v.val : setValue(filter, v, selection),
+                    onOnly: filter.isMulti && !v.custom && (v=>pickOnly(filter, v))
                 }))}
             </section>`)}
         `
@@ -676,7 +677,7 @@ export default class FiltersPanel extends Saved(LitElement) {
     }
 
     /*
-        Keyboard: up/down through what's shown, enter picks, left or escape goes back, cmd/ctrl+enter applies
+        Keyboard: up/down through what's shown, enter picks (space adds or removes, when several can be picked), left or escape goes back, cmd/ctrl+enter applies
     */
     onKeydown(e){
         if( e.isComposing ) return

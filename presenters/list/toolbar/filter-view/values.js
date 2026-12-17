@@ -5,7 +5,7 @@
 */
 import { LitElement, html, css } from 'lit'
 import styles from './styles'
-import {listValues, picked, valOf, stateOf, setValue, renderValue, plain} from './selections'
+import {listValues, picked, valOf, stateOf, setValue, pickOnly, renderValue, plain} from './selections'
 
 const SEARCH_AT = 12
 const MAX = 400 // rows shown before asking for a search
@@ -118,7 +118,8 @@ customElements.define('b-list-filter-values', class extends LitElement{
     renderRow(v){
         return renderValue(v, stateOf(this.filter, v), {
             radio: !this.filter.isMulti,
-            onPick: (v, selection, e)=>this.pick(v, selection, e)
+            onPick: (v, selection, e)=>this.pick(()=>setValue(this.filter, v, selection), e),
+            onOnly: this.filter.isMulti && ((v, e)=>this.pick(()=>pickOnly(this.filter, v), e))
         })
     }
 
@@ -138,12 +139,12 @@ customElements.define('b-list-filter-values', class extends LitElement{
     }
 
     // (keeps the row under the mouse where it is when "Picked" above it grows or shrinks)
-    async pick(v, selection, e){
+    async pick(change, e){
         let scroller = this.page && this.renderRoot.querySelector('.values')
         let el = e?.currentTarget
         let top = el?.getBoundingClientRect().top
 
-        setValue(this.filter, v, selection)
+        change()
         this.requestUpdate()
         await this.updateComplete
 
@@ -155,7 +156,7 @@ customElements.define('b-list-filter-values', class extends LitElement{
         this.renderRoot.querySelector('.search input')?.focus()
     }
 
-    // enter: picks the first match
+    // enter: picks the first match (as clicking its name does)
     onSearchKey(e){
         if( e.key == 'Escape' && this.query ){
             e.stopPropagation()
@@ -167,7 +168,7 @@ customElements.define('b-list-filter-values', class extends LitElement{
             e.preventDefault()
             e.stopPropagation()
             let first = this.matches(listValues(this.filter), this.query.trim().toLowerCase()).find(d=>d.type == 'value')
-            if( first ) this.pick(first.v, stateOf(this.filter, first.v).on ? false : undefined)
+            if( first ) this.pick(()=>pickOnly(this.filter, first.v))
             e.target.select()
         }
     }
