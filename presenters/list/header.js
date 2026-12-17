@@ -1068,7 +1068,8 @@ customElements.define('b-list-header-sort', class extends LitElement{
 
     static styles = css`
         :host {
-            display: block;
+            display: flex;
+            align-items: center;
             line-height: 0;
             --b-btn-icon-rotate: 90deg;
         }

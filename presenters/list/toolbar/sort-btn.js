@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit'
 import device from '../../../util/device'
+import '../../../elements/flex'
 
 customElements.define('b-list-sort-btn', class extends LitElement{
 
