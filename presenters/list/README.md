@@ -497,7 +497,7 @@ A list header can be rendered between the toolbar and the list items.
 
 The header slot can hold more than one element, in order (ex: a strip of controls between the toolbar and a `b-list-header`). The `b-list-header` (else the first one) is the one that scrolls sideways with the list.
 
-On touch screens, a swipe scrolls the list up and down or sideways, not both at once (`util/scroll-axis`).
+On touch screens, a swipe scrolls the list up and down or sideways, not both at once; while it's still moving, another swipe goes the same way (`util/scroll-axis`).
 
 #### Prebuilt Header
 There is prebuilt header that can be used to simplify list headers

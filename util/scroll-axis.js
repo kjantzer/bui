@@ -12,6 +12,7 @@
 
     - up and down is the browser's own scrolling, kept from going sideways with `touch-action: pan-y`
     - sideways is done here (browsers can't be told to allow one or the other), and glides to a stop after a flick
+    - a swipe made while it's still moving goes the way it's moving; once it stops, the next can go either way
     - while there's nothing to scroll sideways, `el` is left alone (so a parent can still be swiped)
     - a mouse or trackpad isn't affected
 */
@@ -19,6 +20,7 @@
 const LOCK_DISTANCE = 4 // px moved before deciding (browsers start scrolling by about 10)
 const GLIDE = .998 // speed kept each ms after letting go, like iOS
 const MIN_VELOCITY = .05 // px/ms; slower than this is stopped
+const STILL_MOVING = 100 // ms since it last scrolled
 const RECENT = 100 // ms; the speed of a flick is measured over the end of it
 
 export default function bindScrollAxis(el){
@@ -40,6 +42,15 @@ export default function bindScrollAxis(el){
     const queueUpdate = ()=>queued ??= requestAnimationFrame(()=>{ queued = null; update() })
     new ResizeObserver(queueUpdate).observe(el)
     new MutationObserver(queueUpdate).observe(el, {childList: true})
+
+    // the browser's own scrolling, after letting go too
+    let top = el.scrollTop
+    let movedAt = -Infinity
+    el.addEventListener('scroll', ()=>{
+        if( el.scrollTop == top ) return
+        top = el.scrollTop
+        movedAt = performance.now()
+    }, {passive: true})
 
     const stopGlide = ()=>{
         cancelAnimationFrame(glide)
@@ -71,7 +82,8 @@ export default function bindScrollAxis(el){
         if( e.touches.length > 1 || max() <= 1 ) return
 
         let {clientX: x, clientY: y} = e.touches[0]
-        swipe = {x, y, caught, axis: null}
+        let moving = caught ? 'x' : performance.now() - movedAt < STILL_MOVING ? 'y' : null
+        swipe = {x, y, caught, moving, axis: moving == 'y' ? 'y' : null}
     }, {passive: true, capture: true})
 
     el.addEventListener('touchmove', e=>{
@@ -83,10 +95,13 @@ export default function bindScrollAxis(el){
         if( !swipe.axis ){
             let dx = Math.abs(x - swipe.x)
             let dy = Math.abs(y - swipe.y)
-            if( Math.max(dx, dy) < LOCK_DISTANCE ) return
+            if( Math.max(dx, dy) < LOCK_DISTANCE ){
+                if( swipe.moving == 'x' && e.cancelable ) e.preventDefault() // (or it could start up and down)
+                return
+            }
 
             // (not cancelable: the browser is already scrolling)
-            swipe.axis = dx > dy && e.cancelable && !e.defaultPrevented ? 'x' : 'y'
+            swipe.axis = (swipe.moving == 'x' || dx > dy) && e.cancelable && !e.defaultPrevented ? 'x' : 'y'
             if( swipe.axis == 'y' ) return
 
             // from here, so it doesn't jump by the distance it took to decide
